@@ -65,6 +65,17 @@ jobs:
           db.execute("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE id=?", ("d1",))
           assert db.execute("SELECT COUNT(*) FROM read_only_devices WHERE family_id=? AND revoked_at IS NULL", ("f1",)).fetchone()[0] == 0
           print("PASS scoped read-only device provisioning and revocation schema")
+          columns = {row[1] for row in db.execute("PRAGMA table_info(users)")}
+          if "pin_lookup_hash" not in columns:
+              raise SystemExit("Missing PIN lookup fingerprint column")
+          db.execute("INSERT INTO users(id,email,password_hash,pin_hash,pin_lookup_hash) VALUES('u2','u2@example.invalid','hash','pin','unique-pin-fingerprint')")
+          try:
+              db.execute("INSERT INTO users(id,email,password_hash,pin_hash,pin_lookup_hash) VALUES('u3','u3@example.invalid','hash','pin','unique-pin-fingerprint')")
+              raise AssertionError("Duplicate administrator PIN fingerprint was accepted")
+          except sqlite3.IntegrityError:
+              pass
+          assert db.execute("SELECT COUNT(*) FROM pin_login_throttles").fetchone()[0] == 0
+          print("PASS globally unique PIN fingerprint and scoped login-throttle schema")
           PY
   android:
     name: Android debug build
