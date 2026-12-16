@@ -5,6 +5,7 @@ A family medicine stock tracker and refill reminder. The administrator maintains
 ## Product boundaries
 
 - Each family independently registers an administrator using a globally unique 4-digit PIN; no email, password or Family ID is required.
+- PIN-derived hashes use PBKDF2-SHA-256 at Cloudflare Workers' 100,000-iteration Web Crypto ceiling, with a separate secret `PIN_PEPPER`; the iteration count is validated during verification. A four-digit PIN has limited entropy, so global uniqueness, HMAC lookup fingerprints, login throttling and keeping `PIN_PEPPER` secret are essential compensating controls.
 - A duplicate PIN is rejected during registration. Administrators sign in using only their PIN; forgotten PINs cannot currently be recovered.
 - Family members do not use the administrator website or edit records.
 - Medicine stock is tracked in tablets, including partial sheets.
@@ -38,7 +39,8 @@ The Pages repository is public, so it contains only public application code. Med
 
 | Area | Status |
 |---|---|
-| D1 schema, globally unique PIN registration and multi-family account isolation | Implemented (PR #7; remote migration 0006 pending deployment) |
+| D1 schema, globally unique PIN registration and multi-family account isolation | Implemented (PR #7; remote migration 0006 applied) |
+| Cloudflare Workers-compatible PIN hashing | Fix in review (PBKDF2 capped at 100,000 iterations; no D1 migration required) |
 | GitHub Pages workflow | Implemented |
 | Administrator medicine create/edit/archive and stock adjustment | Implemented (PR #2) |
 | Purchase orders, cancellation, receipt confirmation and stock audit | Implemented (PR #3) |
@@ -52,7 +54,7 @@ The Pages repository is public, so it contains only public application code. Med
 
 ## Validation
 
-GitHub Actions checks Worker and frontend JavaScript syntax, runs refill/expiry boundary tests, applies all D1 migrations to SQLite (including device provisioning/revocation and purchase receipt uniqueness), and builds the Android debug APK. Android stores the device token and cached snapshot encrypted using an Android Keystore AES-GCM key. It syncs on demand and approximately every six hours when network connectivity is available. Local stock notifications are evaluated after a successful sync and require Android notification permission. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
+GitHub Actions checks Worker and frontend JavaScript syntax, tests PIN hashing/verification and bearer-token parsing, runs refill/expiry boundary tests, applies all D1 migrations to SQLite (including device provisioning/revocation and purchase receipt uniqueness), and builds the Android debug APK. Android stores the device token and cached snapshot encrypted using an Android Keystore AES-GCM key. It syncs on demand and approximately every six hours when network connectivity is available. Local stock notifications are evaluated after a successful sync and require Android notification permission. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
 
 ## Deployment and first-time setup
 

@@ -11,15 +11,19 @@ async function pinLookupHash(pin, pepper) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pepper), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(pin)));
 }
-async function passwordHash(value, pepper, salt = crypto.randomUUID()) {
+export const PBKDF2_ITERATIONS = 100000;
+export async function passwordHash(value, pepper, salt = crypto.randomUUID(), iterations = PBKDF2_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value + pepper), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 310000, hash: "SHA-256" }, key, 256);
-  return `pbkdf2-sha256:310000:${salt}:${hex(bits)}`;
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations, hash: "SHA-256" }, key, 256);
+  return `pbkdf2-sha256:${iterations}:${salt}:${hex(bits)}`;
 }
-async function verifyPin(pin, stored, pepper) {
+export async function verifyPin(pin, stored, pepper) {
   const [scheme, rounds, salt, expected] = String(stored || "").split(":");
-  if (scheme !== "pbkdf2-sha256" || Number(rounds) !== 310000 || !salt || !expected) return false;
-  const actual = (await passwordHash(pin, pepper, salt)).split(":")[3];
+  const iterations = Number(rounds);
+  // Workers rejects PBKDF2 iteration counts above 100,000. Reject unsupported
+  // legacy hashes safely instead of throwing during sign-in.
+  if (scheme !== "pbkdf2-sha256" || !Number.isInteger(iterations) || iterations < 1 || iterations > PBKDF2_ITERATIONS || !salt || !expected) return false;
+  const actual = (await passwordHash(pin, pepper, salt, iterations)).split(":")[3];
   if (actual.length !== expected.length) return false;
   let difference = 0;
   for (let i = 0; i < actual.length; i++) difference |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
