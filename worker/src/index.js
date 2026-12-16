@@ -116,6 +116,57 @@ async function api(request, env, url) {
     const rows = await env.DB.prepare("SELECT f.id,f.name,a.role FROM family_user_access a JOIN families f ON f.id=a.family_id WHERE a.user_id=?").bind(user.id).all();
     return json({ user: { id: user.id }, families: rows.results || [] });
   }
+  const purchaseMatch = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/purchases(?:\/([0-9a-f-]+)\/(receive|cancel))?$/i);
+  if (purchaseMatch) {
+    const [, familyId, purchaseId, action] = purchaseMatch;
+    const role = await roleFor(env, user.id, familyId);
+    if (!role) return fail("Family not found.", 404);
+    if (request.method !== "GET" && role !== "admin") return fail("Viewer access is read-only.", 403);
+    if (request.method === "GET" && !purchaseId) {
+      const rows = await env.DB.prepare("SELECT p.id,p.status,p.supplier,p.ordered_at,p.received_at,p.notes,pi.id AS item_id,pi.sheets,pi.tablets_received,pi.expiry_date,m.id AS medicine_id,m.name AS medicine_name,m.strength,m.tablets_per_sheet,fp.display_name AS person_name FROM purchases p JOIN purchase_items pi ON pi.purchase_id=p.id JOIN medicines m ON m.id=pi.medicine_id JOIN family_people fp ON fp.id=p.person_id WHERE p.family_id=? ORDER BY p.created_at DESC LIMIT 100").bind(familyId).all();
+      return json({ purchases: rows.results || [] });
+    }
+    if (request.method === "POST" && !purchaseId) {
+      const body = await request.json().catch(() => null);
+      const sheets = validNumber(body?.sheets, 0.01, 10000);
+      if (!body || sheets === null || typeof body.medicine_id !== "string" || typeof body.person_id !== "string") return fail("Choose a medicine and enter a valid number of sheets.");
+      if (body.supplier != null && String(body.supplier).length > 120) return fail("Supplier name is too long.");
+      if (body.notes != null && String(body.notes).length > 500) return fail("Notes are too long.");
+      const medicine = await env.DB.prepare("SELECT id,person_id FROM medicines WHERE id=? AND family_id=? AND is_active=1").bind(body.medicine_id,familyId).first();
+      if (!medicine || medicine.person_id !== body.person_id) return fail("Choose a medicine belonging to the selected family member.");
+      const id = randomId(), itemId = randomId();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO purchases(id,family_id,person_id,supplier,status,notes,created_by) VALUES(?,?,?,?,'ordered',?,?)").bind(id,familyId,body.person_id,(body.supplier || "").trim() || null,(body.notes || "").trim() || null,user.id),
+        env.DB.prepare("INSERT INTO purchase_items(id,purchase_id,medicine_id,sheets) VALUES(?,?,?,?)").bind(itemId,id,body.medicine_id,sheets)
+      ]);
+      return json({ success: true, id, item_id: itemId, status: "ordered" }, 201);
+    }
+    if (purchaseId && action === "cancel" && request.method === "POST") {
+      const result = await env.DB.prepare("UPDATE purchases SET status='cancelled' WHERE id=? AND family_id=? AND status='ordered'").bind(purchaseId,familyId).run();
+      if (!result.meta?.changes) return fail("Only an order that has not been received can be cancelled.",409);
+      return json({ success: true, status: "cancelled" });
+    }
+    if (purchaseId && action === "receive" && request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      const tablets = validNumber(body?.tablets_received, 0.01, 1000000);
+      if (tablets === null) return fail("Enter the actual number of tablets received.");
+      if (body.expiry_date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(body.expiry_date)) return fail("Enter a valid expiry date.");
+      const item = await env.DB.prepare("SELECT pi.id AS item_id,pi.medicine_id,p.status FROM purchase_items pi JOIN purchases p ON p.id=pi.purchase_id WHERE p.id=? AND p.family_id=?").bind(purchaseId,familyId).first();
+      if (!item) return fail("Purchase order not found.",404);
+      if (item.status !== "ordered") return fail("This purchase order has already been processed.",409);
+      const expiry = body.expiry_date || null;
+      await env.DB.batch([
+        env.DB.prepare("UPDATE purchases SET status='received',received_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=? AND status='ordered'").bind(purchaseId,familyId),
+        env.DB.prepare("UPDATE purchase_items SET tablets_received=?,expiry_date=COALESCE(?,expiry_date) WHERE id=? AND purchase_id=? AND tablets_received=0 AND EXISTS (SELECT 1 FROM purchases WHERE id=? AND status='received')").bind(tablets,expiry,item.item_id,purchaseId,purchaseId),
+        env.DB.prepare("UPDATE medicines SET available_tablets=available_tablets+?,expiry_date=COALESCE(?,expiry_date),updated_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=? AND EXISTS (SELECT 1 FROM purchases WHERE id=? AND status='received') AND EXISTS (SELECT 1 FROM purchase_items WHERE id=? AND tablets_received=?) AND NOT EXISTS (SELECT 1 FROM stock_movements WHERE purchase_item_id=?)").bind(tablets,expiry,item.medicine_id,familyId,purchaseId,item.item_id,tablets,item.item_id),
+        env.DB.prepare("INSERT INTO stock_movements(id,family_id,medicine_id,purchase_item_id,movement_type,tablets_delta,note,created_by) SELECT ?,?,?,?,'purchase_received',?,'Purchase received',? WHERE EXISTS (SELECT 1 FROM purchases WHERE id=? AND family_id=? AND status='received') AND EXISTS (SELECT 1 FROM purchase_items WHERE id=? AND tablets_received=?) AND NOT EXISTS (SELECT 1 FROM stock_movements WHERE purchase_item_id=?)").bind(randomId(),familyId,item.medicine_id,item.item_id,tablets,user.id,purchaseId,familyId,item.item_id,tablets,item.item_id)
+      ]);
+      const movement = await env.DB.prepare("SELECT id FROM stock_movements WHERE purchase_item_id=? AND movement_type='purchase_received'").bind(item.item_id).first();
+      if (!movement) return fail("The order could not be marked received. Refresh and try again.",409);
+      return json({ success: true, status: "received", tablets_added: tablets });
+    }
+    return fail("Method not allowed.",405);
+  }
   const match = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/(people|medicines)(?:\/([0-9a-f-]+)\/(stock))?$/i);
   if (!match) return fail("Not found.", 404);
   const [, familyId, resource, medicineId, subresource] = match;
