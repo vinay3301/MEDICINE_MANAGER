@@ -38,7 +38,7 @@ object MedicineWidget {
             val medicines = snapshot?.optJSONArray("medicines")
             val people = snapshot?.optJSONArray("people")
             val firstPerson = people?.optJSONObject(0)?.optString("display_name").orEmpty()
-            val title = if (firstPerson.isNotBlank()) "$firstPerson's Medicine Stock" else "Family Medicine Stock"
+            val title = if (people?.length() == 1 && firstPerson.isNotBlank()) "$firstPerson's Medicine Stock" else "Family Medicine Stock"
             views.setTextViewText(R.id.widget_title, title)
             views.removeAllViews(R.id.widget_medicine_list)
             val openIntent = Intent(context, family.medicinemanager.MainActivity::class.java)
@@ -73,7 +73,10 @@ object MedicineWidget {
                             else -> "${floor(days).toInt()} days"
                         }
                         row.setTextViewText(R.id.widget_medicine_days, daysLabel)
-                        row.setTextViewText(R.id.widget_medicine_status, "${stock.toInt()} tablets remaining")
+                        val personName = item.optString("person_name")
+                        val stockLabel = "${stock.toInt()} tablets remaining"
+                        row.setTextViewText(R.id.widget_medicine_status,
+                            if ((people?.length() ?: 0) > 1 && personName.isNotBlank()) "$personName · $stockLabel" else stockLabel)
                         row.setInt(R.id.widget_medicine_card, "setBackgroundResource",
                             if (needsRefill) R.drawable.widget_card_refill else R.drawable.widget_card_normal)
                         row.setTextColor(R.id.widget_medicine_days,
