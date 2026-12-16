@@ -2,7 +2,7 @@ name: Validate project
 
 on:
   push:
-    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status", "feature/final-family-widget-sync"]
+    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status", "feature/final-family-widget-sync", "fix/device-token-auth-header"]
   pull_request:
   workflow_dispatch:
 
@@ -20,6 +20,8 @@ jobs:
           node-version: 22
       - name: Check Worker JavaScript syntax
         run: node --check worker/src/index.js
+      - name: Test bearer token parsing
+        run: node worker/auth.test.mjs
       - name: Check administrator web JavaScript syntax
         run: node --check web/app.js
       - name: Test refill and expiry reminder calculations
