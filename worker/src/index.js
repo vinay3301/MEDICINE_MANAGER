@@ -9,15 +9,15 @@ const randomId = () => crypto.randomUUID();
 async function sha256(value) {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
-async function passwordHash(value, salt = crypto.randomUUID()) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value), "PBKDF2", false, ["deriveBits"]);
+async function passwordHash(value, pepper, salt = crypto.randomUUID()) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value + pepper), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 310000, hash: "SHA-256" }, key, 256);
   return `pbkdf2-sha256:310000:${salt}:${hex(bits)}`;
 }
-async function verifyPin(pin, stored) {
+async function verifyPin(pin, stored, pepper) {
   const [scheme, rounds, salt, expected] = String(stored || "").split(":");
   if (scheme !== "pbkdf2-sha256" || Number(rounds) !== 310000 || !salt || !expected) return false;
-  const actual = (await passwordHash(pin, salt)).split(":")[3];
+  const actual = (await passwordHash(pin, pepper, salt)).split(":")[3];
   if (actual.length !== expected.length) return false;
   let difference = 0;
   for (let i = 0; i < actual.length; i++) difference |= actual.charCodeAt(i) ^ expected.charCodeAt(i);
@@ -53,7 +53,7 @@ async function roleFor(env, userId, familyId) {
   return row?.role || null;
 }
 async function bootstrap(request, env) {
-  if (!env.BOOTSTRAP_KEY) return fail("Initial setup is not enabled.", 404);
+  if (!env.BOOTSTRAP_KEY || !env.PIN_PEPPER) return fail("Initial setup secrets are not configured.", 404);
   const supplied = request.headers.get("X-Bootstrap-Key");
   if (!supplied || supplied.length > 256 || await sha256(supplied) !== await sha256(env.BOOTSTRAP_KEY)) return fail("Invalid setup key.", 401);
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM users").first();
@@ -63,10 +63,10 @@ async function bootstrap(request, env) {
   const familyName = body.familyName.trim();
   if (!familyName || familyName.length > 100 || !/^\\d{4}$/.test(body.adminPin)) return fail("Enter a family name and a 4-digit PIN.");
   const familyId = randomId(), userId = randomId(), personId = randomId();
-  const pinHash = await passwordHash(body.adminPin);
+  const pinHash = await passwordHash(body.adminPin, env.PIN_PEPPER);
   // Legacy email/password columns remain populated for schema compatibility; sign-in uses pin_hash only.
   const legacyEmail = `admin+${userId}@local.invalid`;
-  const legacyHash = await passwordHash(randomId());
+  const legacyHash = await passwordHash(randomId(), env.PIN_PEPPER);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO families (id,name) VALUES (?,?)").bind(familyId, familyName),
     env.DB.prepare("INSERT INTO users (id,email,password_hash,pin_hash) VALUES (?,?,?,?)").bind(userId, legacyEmail, legacyHash, pinHash),
@@ -83,7 +83,7 @@ async function login(request, env) {
     return fail("Too many incorrect attempts. Try again after the temporary lockout.", 429);
   }
   const user = await env.DB.prepare("SELECT id,pin_hash FROM users WHERE is_active=1 AND pin_hash IS NOT NULL ORDER BY created_at LIMIT 1").first();
-  const valid = user ? await verifyPin(body.pin, user.pin_hash) : false;
+  const valid = user ? await verifyPin(body.pin, user.pin_hash, env.PIN_PEPPER) : false;
   if (!valid) {
     const failures = Number(attempts?.failed_count || 0) + 1;
     const lockedUntil = failures >= 5 ? new Date(Date.now() + 15 * 60 * 1000).toISOString() : null;
