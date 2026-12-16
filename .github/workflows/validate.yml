@@ -2,7 +2,7 @@ name: Validate project
 
 on:
   push:
-    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow"]
+    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status"]
   pull_request:
   workflow_dispatch:
 
@@ -22,6 +22,8 @@ jobs:
         run: node --check worker/src/index.js
       - name: Check administrator web JavaScript syntax
         run: node --check web/app.js
+      - name: Test refill and expiry reminder calculations
+        run: node web/reminders.test.mjs
       - name: Validate D1 migrations with SQLite
         run: |
           python - <<'PY'

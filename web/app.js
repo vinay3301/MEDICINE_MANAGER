@@ -1,4 +1,6 @@
 // Set this to the deployed Worker URL after the API is deployed.
+import { assessMedicine, summarizeMedicines } from "./reminders.mjs";
+
 const API_BASE = window.MEDICINE_MANAGER_API || "";
 const $ = (id) => document.getElementById(id);
 const state = { token: sessionStorage.getItem("mm-session"), families: [], familyId: null, people: [], medicines: [], editingId: null };
@@ -14,9 +16,21 @@ async function api(path, options = {}) {
   if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
   return data;
 }
-function daysLeft(m) {
-  const daily = Number(m.tablets_per_dose) * Number(m.doses_per_day);
-  return daily > 0 ? Number(m.available_tablets) / daily : null;
+function renderReminderSummary() {
+  const summary = summarizeMedicines(state.medicines);
+  const root = $("reminder-summary"); root.replaceChildren();
+  const items = [
+    ["Needs attention", summary.needsAttention],
+    ["Out of stock", summary.outOfStock],
+    ["Refill soon", summary.refillSoon],
+    ["Expired", summary.expired],
+    ["Expiring within 30 days", summary.expiringSoon]
+  ];
+  for (const [label, value] of items) {
+    const tile = el("div", "reminder-tile");
+    tile.append(el("strong", "", String(value)), el("span", "muted", label));
+    root.append(tile);
+  }
 }
 function el(tag, className, value) {
   const node = document.createElement(tag);
@@ -26,14 +40,19 @@ function el(tag, className, value) {
 }
 function renderMedicines() {
   const root = $("medicine-list"); root.replaceChildren();
+  renderReminderSummary();
   if (!state.medicines.length) { root.append(el("p","muted","No medicines added yet.")); return; }
   for (const item of state.medicines) {
-    const days = daysLeft(item), threshold = Number(item.refill_alert_days ?? 2);
-    const status = days === null ? "Check schedule" : days <= 0 ? "Out of stock" : days <= threshold ? "Refill soon" : "Stock available";
-    const tone = days === null ? "" : days <= 0 ? "urgent" : days <= threshold ? "soon" : "good";
+    const result = assessMedicine(item);
+    const days = result.daysRemaining;
+    const status = result.refillLevel === "unknown" ? "Check schedule" : result.refillLevel === "out" ? "Out of stock" : result.refillLevel === "soon" ? "Refill soon" : "Stock available";
+    const tone = result.refillLevel === "out" ? "urgent" : result.refillLevel === "soon" ? "soon" : result.refillLevel === "ok" ? "good" : "";
     const card = el("article","medicine");
     const info = el("div"); info.append(el("h3","",item.name),el("p","muted",[item.person_name,item.strength].filter(Boolean).join(" · ")));
     const stock = el("div",`stock ${tone}`); stock.append(el("div","",`${Number(item.available_tablets)} tablets`),el("small","",days === null ? status : `${status} · ${days.toFixed(1)} days left`));
+    if (result.expiryLevel === "expired") stock.append(el("small","urgent","Expired — check with pharmacist before use"));
+    else if (result.expiryLevel === "soon") stock.append(el("small","soon",result.expiryDays === 0 ? "Expires today" : `Expires in ${result.expiryDays} day(s)`));
+    else if (result.expiryLevel === "ok") stock.append(el("small","muted",`Expiry in ${result.expiryDays} days`));
     const actions = el("div","medicine-actions");
     const edit = el("button","secondary","Edit"); edit.type="button"; edit.addEventListener("click",()=>openMedicineForm(item));
     const adjust = el("button","secondary","Adjust stock"); adjust.type="button"; adjust.addEventListener("click",()=>adjustStock(item));
