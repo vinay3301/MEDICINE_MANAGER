@@ -172,6 +172,7 @@ class MainActivity : Activity() {
             result.onSuccess { token ->
                 DeviceStore.put(this@MainActivity, "device_token", token)
                 codeInput.setText("")
+                refreshStatus()
                 scheduleSync()
                 showStatus("Connected securely! Your family widget is syncing now.", true)
                 hideKeyboard()
