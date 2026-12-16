@@ -1,4 +1,4 @@
-package in.medicinemanager.family.widget
+package family.medicinemanager.widget
 
 import android.content.Context
 import androidx.glance.GlanceId
