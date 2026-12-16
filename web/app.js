@@ -202,13 +202,15 @@ async function refreshDevices() {
     details.append(el("p", "muted", `Created ${new Date(device.created_at + "Z").toLocaleDateString()} · Last sync: ${device.last_seen_at ? new Date(device.last_seen_at + "Z").toLocaleString() : "Never"}`));
     if (device.revoked_at) row.append(details, el("span", "purchase-status cancelled", "REVOKED"));
     else {
+      const stateLabel = device.paired_at ? "PAIRED" : device.pairing_pending ? "WAITING FOR PAIRING" : "PAIRING EXPIRED";
+      row.append(details, el("span", "purchase-status received", stateLabel));
       const revoke = el("button", "danger", "Revoke access"); revoke.type = "button";
       revoke.addEventListener("click", async () => {
         if (!confirm(`Revoke widget access for ${device.label}?`)) return;
         try { await api(`/api/families/${state.familyId}/devices/${device.id}/revoke`, { method: "POST" }); await refreshDevices(); }
         catch (error) { alert(error.message); }
       });
-      row.append(details, revoke);
+      row.append(revoke);
     }
     root.append(row);
   }
@@ -219,7 +221,7 @@ $("device-form").addEventListener("submit", async event => {
   const label = $("device-label").value.trim();
   try {
     const result = await api(`/api/families/${state.familyId}/devices`, { method: "POST", body: JSON.stringify({ label }) });
-    prompt("Copy this one-time read-only device token into Medicine Manager on the family phone. It will not be shown again:", result.token);
+    alert(`One-time pairing code: ${result.pairingCode}\\n\\nEnter this 6-digit code in Medicine Manager on the family phone. It expires in 10 minutes and can be used once.`);
     $("device-form").reset(); await refreshDevices();
   } catch (error) { $("device-error").textContent = error.message; }
 });
