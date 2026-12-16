@@ -1,4 +1,4 @@
-package in.medicinemanager.family
+package family.medicinemanager
 
 import android.app.Activity
 import android.os.Bundle
