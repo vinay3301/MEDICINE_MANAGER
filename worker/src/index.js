@@ -7,6 +7,10 @@ const randomId = () => crypto.randomUUID();
 async function sha256(value) {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value)));
 }
+async function pinLookupHash(pin, pepper) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pepper), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(pin)));
+}
 async function passwordHash(value, pepper, salt = crypto.randomUUID()) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value + pepper), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations: 310000, hash: "SHA-256" }, key, 256);
@@ -60,29 +64,59 @@ async function bootstrap(request, env) {
   if (!familyName || familyName.length > 100 || !/^\d{4}$/.test(body.adminPin)) return fail("Enter a family name and a 4-digit PIN.");
   const familyId = randomId(), userId = randomId(), personId = randomId();
   const pinHash = await passwordHash(body.adminPin, env.PIN_PEPPER);
+  const lookupHash = await pinLookupHash(body.adminPin, env.PIN_PEPPER);
   const legacyHash = await passwordHash(randomId(), env.PIN_PEPPER);
   await env.DB.batch([
     env.DB.prepare("INSERT INTO families (id,name) VALUES (?,?)").bind(familyId, familyName),
-    env.DB.prepare("INSERT INTO users (id,email,password_hash,pin_hash) VALUES (?,?,?,?)").bind(userId, `admin+${userId}@local.invalid`, legacyHash, pinHash),
+    env.DB.prepare("INSERT INTO users (id,email,password_hash,pin_hash,pin_lookup_hash) VALUES (?,?,?,?,?)").bind(userId, `admin+${userId}@local.invalid`, legacyHash, pinHash, lookupHash),
     env.DB.prepare("INSERT INTO family_user_access (family_id,user_id,role) VALUES (?,?,'admin')").bind(familyId, userId),
     env.DB.prepare("INSERT INTO family_people (id,family_id,display_name,relationship) VALUES (?,?,?,?)").bind(personId, familyId, "Father", "Father")
   ]);
   return json({ success: true }, 201);
 }
+async function register(request, env) {
+  if (!env.PIN_PEPPER) return fail("Account registration is not configured.", 503);
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.familyName !== "string" || typeof body.adminPin !== "string" || typeof body.memberName !== "string") return fail("Family name, administrator PIN and first family member name are required.");
+  const familyName = body.familyName.trim(), memberName = body.memberName.trim();
+  const relationship = typeof body.relationship === "string" ? body.relationship.trim() : "";
+  if (!familyName || familyName.length > 100 || !memberName || memberName.length > 100 || relationship.length > 60 || !/^\d{4}$/.test(body.adminPin)) return fail("Enter a family name, member name and a valid 4-digit PIN.");
+  const lookupHash = await pinLookupHash(body.adminPin, env.PIN_PEPPER);
+  const existing = await env.DB.prepare("SELECT id FROM users WHERE pin_lookup_hash=? AND is_active=1").bind(lookupHash).first();
+  if (existing) return fail("This PIN is already taken. Please choose a different PIN.", 409);
+  const familyId = randomId(), userId = randomId(), personId = randomId();
+  const pinHash = await passwordHash(body.adminPin, env.PIN_PEPPER);
+  const legacyHash = await passwordHash(randomId(), env.PIN_PEPPER);
+  try {
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO families(id,name) VALUES(?,?)").bind(familyId, familyName),
+      env.DB.prepare("INSERT INTO users(id,email,password_hash,pin_hash,pin_lookup_hash) VALUES(?,?,?,?,?)").bind(userId, `admin+${userId}@local.invalid`, legacyHash, pinHash, lookupHash),
+      env.DB.prepare("INSERT INTO family_user_access(family_id,user_id,role) VALUES(?,?,'admin')").bind(familyId, userId),
+      env.DB.prepare("INSERT INTO family_people(id,family_id,display_name,relationship) VALUES(?,?,?,?)").bind(personId, familyId, memberName, relationship || null)
+    ]);
+  } catch (error) {
+    if (/unique constraint|constraint failed/i.test(String(error?.message || error))) return fail("This PIN is already taken. Please choose a different PIN.", 409);
+    throw error;
+  }
+  return json({ success: true }, 201);
+}
 async function login(request, env) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body.pin !== "string" || !/^\d{4}$/.test(body.pin)) return fail("Enter your 4-digit PIN.");
-  const attempts = await env.DB.prepare("SELECT failed_count,locked_until FROM pin_login_attempts WHERE id=1").first();
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const throttleKey = await sha256(ip + env.PIN_PEPPER);
+  const attempts = await env.DB.prepare("SELECT failed_count,locked_until FROM pin_login_throttles WHERE throttle_key=?").bind(throttleKey).first();
   if (attempts?.locked_until && Date.parse(attempts.locked_until) > Date.now()) return fail("Too many incorrect attempts. Try again after the temporary lockout.", 429);
-  const user = await env.DB.prepare("SELECT id,pin_hash FROM users WHERE is_active=1 AND pin_hash IS NOT NULL ORDER BY created_at LIMIT 1").first();
-  if (!user || !(await verifyPin(body.pin, user.pin_hash, env.PIN_PEPPER))) {
+  const lookupHash = await pinLookupHash(body.pin, env.PIN_PEPPER);
+  const user = await env.DB.prepare("SELECT id FROM users WHERE is_active=1 AND pin_lookup_hash=?").bind(lookupHash).first();
+  if (!user) {
     const failures = Number(attempts?.failed_count || 0) + 1;
     const locked = failures >= 5 ? new Date(Date.now() + 900000).toISOString() : null;
-    await env.DB.prepare("INSERT INTO pin_login_attempts(id,failed_count,locked_until,updated_at) VALUES(1,?,?,?) ON CONFLICT(id) DO UPDATE SET failed_count=excluded.failed_count,locked_until=excluded.locked_until,updated_at=excluded.updated_at")
-      .bind(failures, locked, new Date().toISOString()).run();
+    await env.DB.prepare("INSERT INTO pin_login_throttles(throttle_key,failed_count,locked_until,updated_at) VALUES(?,?,?,?) ON CONFLICT(throttle_key) DO UPDATE SET failed_count=excluded.failed_count,locked_until=excluded.locked_until,updated_at=excluded.updated_at")
+      .bind(throttleKey, failures, locked, new Date().toISOString()).run();
     return fail(locked ? "Too many incorrect attempts. Sign-in is locked for 15 minutes." : "Incorrect PIN.", 401);
   }
-  await env.DB.prepare("DELETE FROM pin_login_attempts WHERE id=1").run();
+  await env.DB.prepare("DELETE FROM pin_login_throttles WHERE throttle_key=?").bind(throttleKey).run();
   const token = hex(crypto.getRandomValues(new Uint8Array(32)));
   const hours = Math.max(1, Math.min(720, Number(env.SESSION_TTL_HOURS || 168)));
   const expires = new Date(Date.now() + hours * 3600000).toISOString();
@@ -215,6 +249,15 @@ async function api(request, env, url) {
     const rows = await env.DB.prepare("SELECT id,display_name,relationship,is_active FROM family_people WHERE family_id=? AND is_active=1 ORDER BY display_name").bind(familyId).all();
     return json({ people: rows.results || [] });
   }
+  if (resource === "people" && request.method === "POST") {
+    const body = await request.json().catch(() => null);
+    const displayName = typeof body?.display_name === "string" ? body.display_name.trim() : "";
+    const relationship = typeof body?.relationship === "string" ? body.relationship.trim() : "";
+    if (!displayName || displayName.length > 100 || relationship.length > 60) return fail("Enter a family member name (maximum 100 characters) and a relationship (maximum 60 characters).");
+    const id = randomId();
+    await env.DB.prepare("INSERT INTO family_people(id,family_id,display_name,relationship) VALUES(?,?,?,?)").bind(id,familyId,displayName,relationship || null).run();
+    return json({ success: true, id }, 201);
+  }
   if (resource !== "medicines") return fail("Not found.", 404);
   if (request.method === "GET" && !medicineId) {
     const rows = await env.DB.prepare("SELECT m.id,m.person_id,p.display_name AS person_name,m.name,m.strength,m.tablets_per_sheet,m.tablets_per_dose,m.doses_per_day,m.dose_schedule_json,m.available_tablets,m.refill_alert_days,m.expiry_date,m.instructions FROM medicines m JOIN family_people p ON p.id=m.person_id AND p.family_id=m.family_id WHERE m.family_id=? AND m.is_active=1 ORDER BY p.display_name,m.name").bind(familyId).all();
@@ -273,6 +316,7 @@ export default {
     try {
       if (url.pathname === "/health" && request.method === "GET") response = json({ok:true,service:"medicine-manager-api"});
       else if (url.pathname === "/api/setup" && request.method === "POST") response = await bootstrap(request,env);
+      else if (url.pathname === "/api/register" && request.method === "POST") response = await register(request,env);
       else if (url.pathname === "/api/login" && request.method === "POST") response = await login(request,env);
       else if (url.pathname === "/api/device/snapshot" && request.method === "GET") response = await deviceSnapshot(request,env);
       else if (url.pathname.startsWith("/api/")) response = await api(request,env,url);
