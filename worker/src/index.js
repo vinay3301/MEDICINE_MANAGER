@@ -150,7 +150,7 @@ async function api(request, env, url) {
       const body = await request.json().catch(() => null);
       const tablets = validNumber(body?.tablets_received, 0.01, 1000000);
       if (tablets === null) return fail("Enter the actual number of tablets received.");
-      if (body.expiry_date && !/^\\d{4}-\\d{2}-\\d{2}$/.test(body.expiry_date)) return fail("Enter a valid expiry date.");
+      if (body?.expiry_date && !/^\d{4}-\d{2}-\d{2}$/.test(body.expiry_date)) return fail("Enter a valid expiry date.");
       const item = await env.DB.prepare("SELECT pi.id AS item_id,pi.medicine_id,p.status FROM purchase_items pi JOIN purchases p ON p.id=pi.purchase_id WHERE p.id=? AND p.family_id=?").bind(purchaseId,familyId).first();
       if (!item) return fail("Purchase order not found.",404);
       if (item.status !== "ordered") return fail("This purchase order has already been processed.",409);
