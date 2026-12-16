@@ -1,39 +1,14 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta name="theme-color" content="#f7f8fa">
-  <title>Medicine Manager · Family Health Organiser</title>
-  <link rel="stylesheet" href="./styles.css">
-</head>
-<body>
-  <main class="shell">
-    <header class="topbar">
-      <div><p class="eyebrow">FAMILY HEALTH ORGANISER</p><h1>Medicine Manager</h1></div>
-      <span id="connection" class="status">Not connected</span>
-    </header>
-    <section id="login-panel" class="panel narrow">
-      <h2>Administrator sign in</h2>
-      <p class="muted">Enter your 4-digit family administrator PIN.</p>
-      <form id="login-form">
-        <label for="pin">4-digit PIN
-          <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" minlength="4" maxlength="4" placeholder="••••" required>
-        </label>
-        <button type="submit">Sign in</button>
-        <p id="login-error" class="error" role="alert" aria-live="polite"></p>
-      </form>
-      <p class="muted small-note">Family members use their read-only home-screen widget. This website is for the administrator.</p>
-    </section>
-    <section id="dashboard" hidden>
-      <div class="welcome"><div><p class="eyebrow">ADMINISTRATOR</p><h2 id="family-name">Medicine overview</h2></div><button id="logout" class="secondary">Sign out</button></div>
-      <div id="people" class="people"></div>
-      <div class="section-heading"><h2>Medicine stock</h2><span id="last-sync" class="muted"></span></div>
-      <div id="medicine-list" class="medicine-list"><p class="muted">Loading medicine records…</p></div>
-      <p class="disclaimer">Stock reminders only. Follow the prescription and contact your pharmacist or doctor if a medicine supply is running low. Do not change or stop a prescribed medicine based on this dashboard.</p>
-    </section>
-    <footer>Private family records · Securely synchronised</footer>
-  </main>
-  <script type="module" src="./app.js"></script>
-</body>
-</html>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f7f8fa"><title>Medicine Manager · Family Health Organiser</title><link rel="stylesheet" href="./styles.css"></head>
+<body><main class="shell">
+<header class="topbar"><div><p class="eyebrow">FAMILY HEALTH ORGANISER</p><h1>Medicine Manager</h1></div><span id="connection" class="status">Not connected</span></header>
+<section id="login-panel" class="panel narrow"><h2>Sign in</h2><p class="muted">Enter your 4-digit administrator PIN.</p><form id="login-form"><label for="pin">4-digit PIN<input id="pin" type="password" inputmode="numeric" autocomplete="current-password" pattern="[0-9]{4}" minlength="4" maxlength="4" placeholder="••••" required></label><button type="submit">Sign in</button><p id="login-error" class="error" role="alert" aria-live="polite"></p></form><p class="muted small-note">Family members use their read-only home-screen widget. This website is for the administrator.</p></section>
+<section id="dashboard" hidden><div class="welcome"><div><p class="eyebrow">ADMINISTRATOR</p><h2 id="family-name">Medicine overview</h2></div><button id="logout" class="secondary">Sign out</button></div><div id="people" class="people"></div>
+<div class="section-heading"><h2>Medicine stock</h2><span id="last-sync" class="muted"></span></div><div class="toolbar"><button id="add-medicine" type="button">+ Add medicine</button></div>
+<section id="medicine-panel" class="panel" hidden><h3 id="medicine-form-title">Add medicine</h3><form id="medicine-form">
+<label>Family member<select id="medicine-person" required></select></label><label>Medicine name<input id="medicine-name" maxlength="160" required></label><label>Strength (optional)<input id="medicine-strength" maxlength="80" placeholder="e.g. 5 mg"></label>
+<div class="form-grid"><label>Tablets per sheet<input id="tablets-per-sheet" type="number" min="0.01" step="any" required></label><label>Tablets per dose<input id="tablets-per-dose" type="number" min="0.01" step="any" required></label><label>Doses per day<input id="doses-per-day" type="number" min="0.01" max="24" step="any" required></label><label id="medicine-stock-field">Available tablets<input id="available-tablets" type="number" min="0" step="any" value="0" required></label><label>Refill alert (days)<input id="refill-days" type="number" min="0" max="90" step="1" value="2" required></label><label>Expiry date<input id="expiry-date" type="date"></label></div>
+<label>Prescription instructions (optional)<textarea id="instructions" rows="2" maxlength="1000" placeholder="Enter the prescribed instructions exactly."></textarea></label><p id="medicine-error" class="error" role="alert"></p><div class="form-actions"><button type="submit">Save medicine</button><button id="cancel-medicine" class="secondary" type="button">Cancel</button></div></form></section>
+<div id="medicine-list" class="medicine-list"><p class="muted">Loading medicine records…</p></div><p class="disclaimer">Stock reminders only. Follow the prescription and contact your pharmacist or doctor if a medicine supply is running low. Do not change or stop a prescribed medicine based on this dashboard.</p></section>
+<footer>Private family records · Securely synchronised</footer></main><script type="module" src="./app.js"></script></body></html>
