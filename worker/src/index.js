@@ -136,7 +136,7 @@ async function api(request, env, url) {
       if (!medicine || medicine.person_id !== body.person_id) return fail("Choose a medicine belonging to the selected family member.");
       const id = randomId(), itemId = randomId();
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO purchases(id,family_id,person_id,supplier,status,notes,created_by) VALUES(?,?,?,?,'ordered',?,?)").bind(id,familyId,body.person_id,(body.supplier || "").trim() || null,(body.notes || "").trim() || null,user.id),
+        env.DB.prepare("INSERT INTO purchases(id,family_id,person_id,supplier,ordered_at,status,notes,created_by) VALUES(?,?,?, ?,CURRENT_TIMESTAMP,'ordered',?,?)").bind(id,familyId,body.person_id,String(body.supplier || "").trim() || null,String(body.notes || "").trim() || null,user.id),
         env.DB.prepare("INSERT INTO purchase_items(id,purchase_id,medicine_id,sheets) VALUES(?,?,?,?)").bind(itemId,id,body.medicine_id,sheets)
       ]);
       return json({ success: true, id, item_id: itemId, status: "ordered" }, 201);
