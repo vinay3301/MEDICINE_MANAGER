@@ -25,3 +25,5 @@
 .refill-request .purchase-status.ordered{background:#e5f5ec;color:#18794e}
 .refill-request .purchase-status.dismissed{background:#f1f2f4;color:#64748b}
 @media(max-width:560px){.member-medicine{grid-template-columns:1fr}.member-medicine .stock{text-align:left}}
+
+.people{grid-template-columns:1fr}
