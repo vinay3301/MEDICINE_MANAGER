@@ -1,8 +1,7 @@
-const API_BASE = ""; // Set to the deployed Worker URL before publishing Pages.
+// Set this to the deployed Worker URL after the Worker is deployed.
+const API_BASE = "";
 const $ = (id) => document.getElementById(id);
-const state = { token: null, families: [], familyId: null };
-const cachedToken = sessionStorage.getItem("mm-session");
-if (cachedToken) state.token = cachedToken;
+const state = { token: sessionStorage.getItem("mm-session"), families: [], familyId: null };
 
 function setConnection(label, ok = false) {
   $("connection").textContent = label;
@@ -10,6 +9,7 @@ function setConnection(label, ok = false) {
   $("connection").style.color = ok ? "#18794e" : "#475569";
 }
 async function api(path, options = {}) {
+  if (!API_BASE) throw new Error("The secure API is not connected yet. Complete Worker deployment first.");
   const response = await fetch(API_BASE + path, {
     ...options,
     headers: { "content-type": "application/json", ...(state.token ? { authorization: `Bearer ${state.token}` } : {}), ...(options.headers || {}) }
@@ -25,14 +25,13 @@ function daysLeft(medicine) {
 function renderMedicines(items) {
   const root = $("medicine-list");
   root.replaceChildren();
-  if (!items.length) { root.innerHTML = '<p class="muted">No medicines added yet.</p>'; return; }
+  if (!items.length) { const p = document.createElement("p"); p.className = "muted"; p.textContent = "No medicines added yet."; root.append(p); return; }
   for (const item of items) {
     const days = daysLeft(item);
     const threshold = Number(item.refill_alert_days ?? 2);
     const status = days === null ? "Check schedule" : days <= 0 ? "Out of stock" : days <= threshold ? "Refill soon" : "Stock available";
     const tone = days === null ? "" : days <= 0 ? "urgent" : days <= threshold ? "soon" : "good";
-    const card = document.createElement("article");
-    card.className = "medicine";
+    const card = document.createElement("article"); card.className = "medicine";
     const info = document.createElement("div");
     const heading = document.createElement("h3"); heading.textContent = item.name;
     const detail = document.createElement("p"); detail.textContent = [item.person_name, item.strength].filter(Boolean).join(" · ");
@@ -46,9 +45,10 @@ function renderMedicines(items) {
 async function loadDashboard() {
   const me = await api("/api/me");
   state.families = me.families || [];
-  if (!state.families.length) throw new Error("Your account is not linked to a family.");
-  state.familyId = state.families[0].id;
-  $("family-name").textContent = state.families[0].name;
+  const adminFamily = state.families.find((family) => family.role === "admin");
+  if (!adminFamily) throw new Error("This PIN does not have administrator access.");
+  state.familyId = adminFamily.id;
+  $("family-name").textContent = adminFamily.name;
   const [people, medicines] = await Promise.all([
     api(`/api/families/${state.familyId}/people`),
     api(`/api/families/${state.familyId}/medicines`)
@@ -66,13 +66,19 @@ async function loadDashboard() {
 }
 $("login-form").addEventListener("submit", async (event) => {
   event.preventDefault(); $("login-error").textContent = "";
+  const pin = $("pin").value;
+  if (!/^\\d{4}$/.test(pin)) { $("login-error").textContent = "Enter all 4 digits."; return; }
   try {
-    const result = await api("/api/login", { method: "POST", body: JSON.stringify({ email: $("email").value, password: $("password").value }) });
+    const result = await api("/api/login", { method: "POST", body: JSON.stringify({ pin }) });
     state.token = result.token; sessionStorage.setItem("mm-session", result.token);
+    $("pin").value = "";
     await loadDashboard();
   } catch (error) { $("login-error").textContent = error.message; setConnection("Not connected"); }
 });
-$("logout").addEventListener("click", () => {
+$("logout").addEventListener("click", async () => {
+  try { await api("/api/logout", { method: "POST" }); } catch {}
   state.token = null; sessionStorage.removeItem("mm-session"); $("dashboard").hidden = true; $("login-panel").hidden = false; setConnection("Signed out");
 });
-if (state.token) loadDashboard().catch((error) => { state.token = null; sessionStorage.removeItem("mm-session"); setConnection("Sign in required"); $("login-error").textContent = error.message; });
+if (state.token) loadDashboard().catch((error) => {
+  state.token = null; sessionStorage.removeItem("mm-session"); setConnection("Sign in required"); $("login-error").textContent = error.message;
+});
