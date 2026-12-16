@@ -103,7 +103,10 @@ $("logout").addEventListener("click",async()=>{try{await api("/api/logout",{meth
 function fillPurchaseMedicines() {
   const select=$("purchase-medicine"); select.replaceChildren();
   for(const m of state.medicines){const option=el("option","",`${m.name}${m.strength?` · ${m.strength}`:""} · ${m.person_name}`);option.value=m.id;option.dataset.personId=m.person_id;select.append(option);}
-  const selected=select.selectedOptions[0];if(selected)$("purchase-person").value=selected.dataset.personId;
+  const personSelect=$("purchase-person");personSelect.replaceChildren();
+  for(const p of state.people){const option=el("option","",p.display_name);option.value=p.id;personSelect.append(option);}
+  const selected=select.selectedOptions[0];if(selected)personSelect.value=selected.dataset.personId;
+  $("purchase-form").querySelector("button[type=submit]").disabled=!state.medicines.length;
 }
 async function refreshPurchases(){
   if(!state.familyId)return;
