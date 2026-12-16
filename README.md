@@ -40,7 +40,7 @@ The Pages repository is public, so it contains only public application code. Med
 | Area | Status |
 |---|---|
 | D1 schema, globally unique PIN registration and multi-family account isolation | Implemented (PR #7; remote migration 0006 applied) |
-| Cloudflare Workers-compatible PIN hashing | Fix in review (PBKDF2 capped at 100,000 iterations; no D1 migration required) |
+| Cloudflare Workers-compatible PIN hashing | Implemented (PR #9; PBKDF2 capped at 100,000 iterations; deployed) |
 | GitHub Pages workflow | Implemented |
 | Administrator medicine create/edit/archive and stock adjustment | Implemented (PR #2) |
 | Purchase orders, cancellation, receipt confirmation and stock audit | Implemented (PR #3) |
@@ -48,13 +48,13 @@ The Pages repository is public, so it contains only public application code. Med
 | Read-only device provisioning, token hashing and revocation | Implemented (PR #5) |
 | Android read-only widget, encrypted credential/cache and on-demand sync | Implemented (PR #5) |
 | Six-hour network-constrained background sync and local refill notifications | Implemented (PR #5) |
-| Production deployment and end-to-end security verification | Requires owner setup and verification |
+| Production Worker deployment and initial administrator/device flow | Deployed and manually smoke-tested; full security and Android-device verification remains |
 
-**Do not enter real medicine records or rely on reminders yet.** Multi-family registration must be merged, deployed and end-to-end tested before family accounts are created. The widget and notification code are implemented, but live data requires Worker deployment, a one-time device token, and phone setup.
+**Do not rely on reminders as a substitute for checking medicine supply or following the prescription.** The administrator registration, login, family-member creation, medicine creation, purchase-order receipt and device-token provisioning flows have been smoke-tested in the deployed environment. The Android phone pairing, widget refresh, offline behavior, notification permission and revocation behavior still require device-level verification.
 
 ## Validation
 
-GitHub Actions checks Worker and frontend JavaScript syntax, tests PIN hashing/verification and bearer-token parsing, runs refill/expiry boundary tests, applies all D1 migrations to SQLite (including device provisioning/revocation and purchase receipt uniqueness), and builds the Android debug APK. Android stores the device token and cached snapshot encrypted using an Android Keystore AES-GCM key. It syncs on demand and approximately every six hours when network connectivity is available. Local stock notifications are evaluated after a successful sync and require Android notification permission. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
+GitHub Actions checks Worker and frontend JavaScript syntax, tests PIN hashing/verification and bearer-token parsing, runs refill/expiry boundary tests, applies all D1 migrations to SQLite (including device provisioning/revocation and purchase receipt uniqueness), and builds the Android debug APK. The Android job uploads `medicine-manager-android-debug` as a downloadable Actions artifact for 30 days. Android stores the device token and cached snapshot encrypted using an Android Keystore AES-GCM key. It syncs on demand and approximately every six hours when network connectivity is available. Local stock notifications are evaluated after a successful sync and require Android notification permission. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
 
 ## Deployment and first-time setup
 
@@ -66,11 +66,15 @@ GitHub Actions checks Worker and frontend JavaScript syntax, tests PIN hashing/v
 6. Configure the deployed Worker URL for the GitHub Pages administrator interface.
 7. Verify PIN login, family isolation, lockout, session expiry, CORS and admin write permissions with test records.
 8. Sign in to the administrator dashboard. Under **Read-only family devices**, create a named device and copy its one-time token. The token is not shown again; revoke and recreate the device if it is lost.
-9. Build/install the Android APK on the family phone. Enter the HTTPS Worker URL and one-time token, then choose **Connect and sync**.
+9. Download the `medicine-manager-android-debug` artifact from a successful **Validate project** workflow run (Actions → run → Artifacts), extract the ZIP, and install `app-debug.apk` on the family phone. This is a debug/test APK, not a Play Store release. Enter the HTTPS Worker URL and one-time token, then choose **Connect and sync**.
 10. Add the Medicine Manager widget using the Android home-screen widget picker. Grant notification permission if local refill alerts are wanted.
 11. Verify a revoked device receives HTTP 401, device credentials cannot access write routes, the widget shows its last successful snapshot offline, and notifications work after sync.
 
 Never put the PIN, bootstrap key, device token, session token or medicine information in GitHub issues, commits, screenshots or public logs. PIN-only accounts have no self-service recovery; a forgotten PIN currently requires a controlled administrator recovery process.
+
+## Downloading the Android test APK
+
+After this change is merged, every successful **Validate project** run builds `android/app/build/outputs/apk/debug/app-debug.apk` and publishes it as the `medicine-manager-android-debug` workflow artifact. Open GitHub → **Actions** → the latest successful **Validate project** run → **Artifacts** → `medicine-manager-android-debug`; download and extract the ZIP to obtain `app-debug.apk`. The artifact is retained for 30 days. GitHub requires you to be signed in with repository access to download it. Install the APK on the Android phone, allow installation from that download source when Android prompts, open Medicine Manager, enter `https://medicine-manager-api.vinaykinnera3301.workers.dev` and the one-time device token, and tap **Connect and sync**. Then add the widget from the phone's home-screen widget picker. Never share the token or APK containing configured credentials; the APK itself does not embed the device token.
 
 ## Development approach
 
