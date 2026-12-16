@@ -4,6 +4,6 @@
     android:targetCellWidth="2"
     android:targetCellHeight="2"
     android:updatePeriodMillis="0"
-    android:initialLayout="@android:layout/simple_list_item_1"
+    android:initialLayout="@layout/medicine_widget_loading"
     android:resizeMode="horizontal|vertical"
     android:widgetCategory="home_screen" />
