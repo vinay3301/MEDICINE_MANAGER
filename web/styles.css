@@ -7,3 +7,5 @@
 .device-panel .form-grid { align-items: end; }
 .device-list { display: grid; gap: .65rem; margin-top: .8rem; }
 .device-list .purchase { align-items: center; }
+
+.register-details{margin-top:18px;border-top:1px solid #e2e8f0;padding-top:14px}.register-details summary{cursor:pointer;font-weight:650;color:#2459a6}.success{color:#18794e;font-size:.88rem}
