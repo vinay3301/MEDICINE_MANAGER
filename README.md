@@ -1,36 +1,70 @@
 # MEDICINE_MANAGER
 
-A private, family-oriented medicine stock and refill reminder system.
+A family-oriented medicine stock tracker and refill reminder. The administrator maintains medicine records; family members are intended to receive read-only information through an Android home-screen widget.
 
-## Stack
+## Product boundaries
 
-- **GitHub Pages**: responsive web dashboard
-- **Cloudflare Worker**: authenticated API
-- **Cloudflare D1**: shared family medicine records
-- **Kotlin Android app**: Jetpack Glance home-screen widget, local cache and reminders
+- The administrator signs in with a 4-digit PIN.
+- Family members do not use the administrator website or edit records.
+- Medicine stock is tracked in **tablets**, including partial sheets.
+- Remaining days are estimated from available tablets and the prescribed tablets-per-dose and doses-per-day values.
+- Refill status uses a configurable lead time (default: 2 days).
+- Stock adjustments require a reason and are recorded in the stock movement history.
+- Archiving a medicine preserves its historical records.
+
+This is a stock-tracking and reminder tool, not a prescribing system. Enter instructions exactly as prescribed. It must not recommend, change, or discontinue a dose. If a medicine supply is running low, contact the pharmacist or prescribing clinician promptly.
+
+## Architecture
+
+- **GitHub Pages** serves the static administrator web interface.
+- **Cloudflare Worker** provides the authenticated API.
+- **Cloudflare D1** stores shared family records.
+- **Android (Kotlin + Jetpack Glance)** is the planned native read-only widget and local reminder client.
+
+The Pages repository is public, so it must contain only public application code. Medicine records, PIN hashes, session tokens, and deployment secrets must stay out of Git.
 
 ## Repository layout
 
-- `database/migrations/`: D1 schema migrations
-- `worker/`: Cloudflare Worker API
-- `web/`: GitHub Pages dashboard
-- `android/`: native Android widget/app (next implementation phase)
-- `docs/`: architecture and operational notes
+- `database/migrations/` — D1 schema migrations
+- `worker/` — Cloudflare Worker API and Wrangler configuration
+- `web/` — GitHub Pages administrator interface
+- `android/` — Android app and widget
+- `docs/` — architecture and operational notes
 
-## Safety boundary
+## Current implementation status
 
-This is a stock-tracking and refill reminder tool only. It does not prescribe, recommend, or change medicines or doses. Enter schedules exactly as provided by the prescribing clinician. If a supply is running low, contact the pharmacist/doctor promptly; do not stop or alter prescribed treatment based on this app.
+| Area | Status |
+|---|---|
+| Initial D1 schema and PIN-authentication foundation | Implemented; merged to `main` |
+| GitHub Pages workflow | Implemented |
+| Administrator medicine create/edit/archive UI and API | Added in PR #2; awaiting review and validation |
+| Stock adjustment with audit movement | Added in PR #2; awaiting review and validation |
+| Days-remaining and refill status display | Added in PR #2; awaiting review and validation |
+| Purchase orders and received-stock workflow | Not implemented |
+| Android read-only widget and device provisioning | Scaffolding only; not implemented |
+| Local notifications and background sync | Not implemented |
+| Production deployment and end-to-end security verification | Not completed |
 
-## Setup status
+**Do not enter real medicine records or rely on reminders yet.** The Worker has not been deployed/configured for this feature, and the web app intentionally remains disconnected until its API URL and secrets are set.
 
-The initial D1 schema, Worker authentication/read API foundation and web dashboard shell have been committed. This is **not yet production-ready**: write endpoints, robust session lifecycle, Android app/widget, automated tests and deployment configuration still need implementation and validation.
+## Development validation
 
-Before deployment:
-1. Create a new, dedicated Cloudflare D1 database named `medicine-manager-data`.
-2. Replace the placeholder database ID in `worker/wrangler.toml`.
-3. Set a strong Worker secret named `BOOTSTRAP_KEY`.
-4. Apply migrations and deploy the Worker.
-5. Use the one-time setup endpoint to create the first family and administrator. Keep the bootstrap key and administrator password private.
-6. Set the Worker URL in `web/app.js` and configure GitHub Pages.
+The GitHub Actions validation workflow checks Worker JavaScript syntax, applies the SQL migrations to SQLite for schema validation, and builds the Android debug app. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
 
-No medicine records, passwords, or API secrets belong in this repository.
+## Deployment prerequisites
+
+Before using the application:
+
+1. Confirm the dedicated Cloudflare D1 database `medicine-manager-data` and its ID in `worker/wrangler.toml`.
+2. Configure strong Worker secrets `BOOTSTRAP_KEY` and `PIN_PEPPER` using Cloudflare's secret settings. Never commit secret values.
+3. Review and apply all D1 migrations.
+4. Deploy the Worker and test its health endpoint.
+5. Perform one-time family/admin bootstrap using the protected setup key; choose a private 4-digit administrator PIN.
+6. Configure the deployed Worker URL for the GitHub Pages frontend.
+7. Verify authentication, family-level data isolation, rate limiting, read/write permissions, session expiry and CORS using non-production test records before entering real data.
+
+The first-time setup key must be kept private and the bootstrap endpoint must only be used once. Do not put the PIN, bootstrap key, session token, or medicine information in GitHub issues, commits, screenshots, or public logs.
+
+## Development approach
+
+Work is delivered in small pull requests. Update this README whenever implementation scope, setup requirements, validation, or deployment status changes. Do not merge a feature until its required checks pass and the changes have been reviewed.
