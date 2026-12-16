@@ -201,7 +201,7 @@ class MainActivity : Activity() {
                     val tag = json.optString("tag_name")
                     val match = Regex("^android-v(\\d+)$").matchEntire(tag) ?: return@runCatching null
                     val latestCode = match.groupValues[1].toLong()
-                    val currentCode = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode else @Suppress("DEPRECATION") packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                    val currentCode = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode else packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
                     if (latestCode <= currentCode) return@runCatching null
                     val assets = json.optJSONArray("assets") ?: return@runCatching null
                     for (i in 0 until assets.length()) {
