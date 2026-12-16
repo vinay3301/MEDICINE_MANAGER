@@ -2,7 +2,7 @@ name: Validate project
 
 on:
   push:
-    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status", "feature/final-family-widget-sync", "fix/device-token-auth-header", "feature/six-digit-device-pairing-colourful-android"]
+    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status", "feature/final-family-widget-sync", "fix/device-token-auth-header", "feature/six-digit-device-pairing-colourful-android", "feature/android-widget-recovery-and-auto-updates"]
   pull_request:
   workflow_dispatch:
 
@@ -107,6 +107,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.13"
+      - name: Prepare temporary signing key for release build validation
+        run: |
+          keytool -genkeypair -noprompt -keystore "$RUNNER_TEMP/validation-release.jks" -storetype PKCS12 \
+            -storepass validation-password -keypass validation-password -alias validation \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=Medicine Manager CI Validation, OU=CI, O=Medicine Manager, C=IN"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/validation-release.jks" >> "$GITHUB_ENV"
+          echo "ANDROID_KEYSTORE_PASSWORD=validation-password" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_ALIAS=validation" >> "$GITHUB_ENV"
+          echo "ANDROID_KEY_PASSWORD=validation-password" >> "$GITHUB_ENV"
+      - name: Assemble signed release APK (CI validation key only)
+        working-directory: android
+        run: gradle :app:assembleRelease -PappVersionCode=3 -PappVersionName=0.2.1
       - name: Assemble debug APK
         working-directory: android
         run: gradle :app:assembleDebug

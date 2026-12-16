@@ -2,6 +2,9 @@ package family.medicinemanager
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
@@ -20,7 +23,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import androidx.glance.appwidget.updateAll
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -28,7 +30,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import family.medicinemanager.sync.MedicineSyncWorker
-import family.medicinemanager.widget.MedicineWidget
+import family.medicinemanager.sync.MedicineWidget
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
@@ -51,6 +53,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
+        checkForAppUpdate()
         refreshStatus()
         if (DeviceStore.get(this, "device_token") != null) scheduleSync()
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -127,7 +130,7 @@ class MainActivity : Activity() {
             WorkManager.getInstance(this).cancelAllWorkByTag("medicine-manager-sync")
             codeInput.setText("")
             refreshStatus()
-            CoroutineScope(Dispatchers.Main).launch { MedicineWidget().updateAll(this@MainActivity) }
+            CoroutineScope(Dispatchers.Main).launch { MedicineWidget.updateAll(this@MainActivity) }
         }
         root.addView(TextView(this).apply {
             text = "READ-ONLY FAMILY WIDGET"
@@ -177,6 +180,47 @@ class MainActivity : Activity() {
                 showStatus("Connected securely! Your family widget is syncing now.", true)
                 hideKeyboard()
             }.onFailure { showStatus(it.message ?: "Connection failed. Check the code and try again.", false) }
+        }
+    }
+
+
+    private fun checkForAppUpdate() {
+        CoroutineScope(Dispatchers.Main).launch {
+            val update = withContext(Dispatchers.IO) {
+                runCatching {
+                    val connection = (URL("https://api.github.com/repos/vinay3301/MEDICINE_MANAGER/releases/latest").openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 8000
+                        readTimeout = 8000
+                        setRequestProperty("Accept", "application/vnd.github+json")
+                        setRequestProperty("User-Agent", "MedicineManager-Android")
+                    }
+                    val code = connection.responseCode
+                    if (code !in 200..299) throw IllegalStateException("Update check unavailable")
+                    val json = JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    connection.disconnect()
+                    val tag = json.optString("tag_name")
+                    val match = Regex("^android-v(\\d+)$").matchEntire(tag) ?: return@runCatching null
+                    val latestCode = match.groupValues[1].toLong()
+                    val currentCode = if (Build.VERSION.SDK_INT >= 28) packageManager.getPackageInfo(packageName, 0).longVersionCode else packageManager.getPackageInfo(packageName, 0).versionCode.toLong()
+                    if (latestCode <= currentCode) return@runCatching null
+                    val assets = json.optJSONArray("assets") ?: return@runCatching null
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        if (asset.optString("name") == "medicine-manager-release.apk") return@runCatching asset.optString("browser_download_url")
+                    }
+                    null
+                }.getOrNull()
+            }
+            if (!update.isNullOrBlank() && !isFinishing) {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Update available")
+                    .setMessage("A newer version of Medicine Manager is ready. Open the secure download page to install it. Android will ask you to confirm installation.")
+                    .setPositiveButton("Update now") { _, _ ->
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update)))
+                    }
+                    .setNegativeButton("Later", null)
+                    .show()
+            }
         }
     }
 
