@@ -23,7 +23,7 @@ This is a stock-tracking and reminder tool, not a prescribing system. Enter inst
 - **GitHub Pages** serves the static administrator interface.
 - **Cloudflare Worker** provides the authenticated API and scoped device snapshot endpoint.
 - **Cloudflare D1** stores shared family records and device credential hashes.
-- **Android (Kotlin + Jetpack Glance)** provides the read-only home-screen widget, encrypted local cache, background sync and local refill notifications.
+- **Android (Kotlin + native RemoteViews app widget)** provides the read-only home-screen widget, encrypted local cache, background sync and local refill notifications.
 
 The Pages repository is public, so it contains only public application code. Medicine records, PIN hashes, device tokens, session tokens and deployment secrets must stay out of Git.
 
@@ -54,7 +54,7 @@ The Pages repository is public, so it contains only public application code. Med
 
 ## Validation
 
-GitHub Actions checks Worker and frontend JavaScript syntax, tests PIN hashing/verification, bearer-token parsing and six-digit pairing-code hashing, runs refill/expiry boundary tests, applies all D1 migrations to SQLite (including one-time pairing, device provisioning/revocation and purchase receipt uniqueness), and builds the Android debug APK. The Android job uploads `medicine-manager-android-debug` as a downloadable Actions artifact for 30 days. Android stores the device token and cached snapshot encrypted using an Android Keystore AES-GCM key. It syncs on demand and approximately every six hours when network connectivity is available. Local stock notifications are evaluated after a successful sync and require Android notification permission. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
+GitHub Actions checks Worker and frontend JavaScript syntax, tests PIN hashing/verification, bearer-token parsing and six-digit pairing-code hashing, runs refill/expiry boundary tests, applies all D1 migrations to SQLite (including one-time pairing, device provisioning/revocation and purchase receipt uniqueness), and builds the Android debug APK. The Android job uploads `medicine-manager-android-debug` as a downloadable Actions artifact for 30 days. A separate release workflow publishes signed APKs to GitHub Releases when the permanent signing key is configured; the app checks for newer release versions when opened. Android stores the device token and cached snapshot encrypted using an Android Keystore AES-GCM key. It syncs on demand and approximately every six hours when network connectivity is available. Local stock notifications are evaluated after a successful sync and require Android notification permission. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
 
 ## Deployment and first-time setup
 
