@@ -221,7 +221,7 @@ $("device-form").addEventListener("submit", async event => {
   const label = $("device-label").value.trim();
   try {
     const result = await api(`/api/families/${state.familyId}/devices`, { method: "POST", body: JSON.stringify({ label }) });
-    alert(`One-time pairing code: ${result.pairingCode}\\n\\nEnter this 6-digit code in Medicine Manager on the family phone. It expires in 10 minutes and can be used once.`);
+    prompt("Copy this one-time 6-digit pairing code into Medicine Manager on the family phone. It expires in 10 minutes and can be used once:", result.pairingCode);
     $("device-form").reset(); await refreshDevices();
   } catch (error) { $("device-error").textContent = error.message; }
 });
