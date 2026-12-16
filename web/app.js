@@ -97,6 +97,7 @@ async function loadDashboard() {
   const family=state.families.find(f=>f.role==="admin"); if(!family) throw new Error("This PIN does not have administrator access.");
   state.familyId=family.id; $("family-name").textContent=family.name;
   await refreshData(); await refreshDevices(); $("login-panel").hidden=true; $("dashboard").hidden=false; setConnection("Synced",true);
+  if(!state.requestPoll) state.requestPoll=window.setInterval(()=>refreshRefillRequests().catch(()=>{}),60000);
 }
 $("register-form").addEventListener("submit", async event => {
   event.preventDefault(); $("register-error").textContent = ""; $("register-error").className = "error";
