@@ -12,7 +12,7 @@ async function pinLookupHash(pin, pepper) {
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(pin)));
 }
 export const PBKDF2_ITERATIONS = 100000;
-async function passwordHash(value, pepper, salt = crypto.randomUUID(), iterations = PBKDF2_ITERATIONS) {
+export async function passwordHash(value, pepper, salt = crypto.randomUUID(), iterations = PBKDF2_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value + pepper), "PBKDF2", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: new TextEncoder().encode(salt), iterations, hash: "SHA-256" }, key, 256);
   return `pbkdf2-sha256:${iterations}:${salt}:${hex(bits)}`;
