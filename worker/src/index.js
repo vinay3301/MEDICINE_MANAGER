@@ -52,9 +52,6 @@ async function roleFor(env, userId, familyId) {
 async function bootstrap(request, env) {
   if (!env.BOOTSTRAP_KEY) return fail("Initial setup is not enabled.", 404);
   const supplied = request.headers.get("X-Bootstrap-Key");
-  if (!supplied || !(await sha256(supplied)).localeCompare(await sha256(env.BOOTSTRAP_KEY)) === 0) {
-    // Constant-time comparison is not exposed by Web Crypto; compare digests below.
-  }
   if (!supplied || await sha256(supplied) !== await sha256(env.BOOTSTRAP_KEY)) return fail("Invalid setup key.", 401);
   const count = await env.DB.prepare("SELECT COUNT(*) AS n FROM users").first();
   if (Number(count?.n || 0) !== 0) return fail("Initial setup has already been completed.", 409);
