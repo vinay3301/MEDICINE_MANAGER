@@ -54,8 +54,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
+        val isRefillAction = intent.getStringExtra("action") == "refill_request"
         handleRefillIntent(intent)
-        if (intent.getStringExtra("action") != "refill_request") checkForAppUpdate()
+        if (!isRefillAction) checkForAppUpdate()
         refreshStatus()
         if (DeviceStore.get(this, "device_token") != null) scheduleSync()
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
