@@ -191,6 +191,26 @@ async function deviceSnapshot(request, env) {
   const people = await env.DB.prepare("SELECT display_name FROM family_people WHERE family_id=? AND is_active=1 ORDER BY display_name").bind(device.family_id).all();
   return json({ family_id: device.family_id, medicines: rows.results || [], people: people.results || [], synced_at: new Date().toISOString() });
 }
+async function deviceRefillRequest(request, env) {
+  const token = extractBearerToken(request);
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return fail("Device authorisation required.", 401);
+  const device = await env.DB.prepare("SELECT id,family_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
+  if (!device) return fail("This device access has been revoked or is invalid.", 401);
+  const body = await request.json().catch(() => null);
+  const medicineId = typeof body?.medicine_id === "string" ? body.medicine_id : "";
+  if (!medicineId || medicineId.length > 80) return fail("Choose a valid medicine.");
+  const medicine = await env.DB.prepare("SELECT id,person_id FROM medicines WHERE id=? AND family_id=? AND is_active=1").bind(medicineId,device.family_id).first();
+  if (!medicine) return fail("Medicine not found in this family.",404);
+  const id = randomId();
+  const inserted = await env.DB.prepare("INSERT OR IGNORE INTO medicine_refill_requests(id,family_id,person_id,medicine_id,device_id) VALUES(?,?,?,?,?)")
+    .bind(id,device.family_id,medicine.person_id,medicine.id,device.id).run();
+  if (!inserted.meta?.changes) {
+    const existing = await env.DB.prepare("SELECT id,status,requested_at FROM medicine_refill_requests WHERE device_id=? AND medicine_id=? AND status='pending'").bind(device.id,medicine.id).first();
+    if (existing) return json({ success:true, already_pending:true, request:existing });
+    return fail("The refill request could not be saved. Please try again.",409);
+  }
+  return json({ success:true, already_pending:false, request:{id,status:"pending"} },201);
+}
 async function api(request, env, url) {
   const user = await authenticate(request, env);
   if (!user) return fail("Authentication required.", 401);
@@ -227,6 +247,25 @@ async function api(request, env, url) {
       const result = await env.DB.prepare("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=? AND revoked_at IS NULL").bind(deviceId,familyId).run();
       if (!result.meta?.changes) return fail("Active device not found.",404);
       return json({ success: true });
+    }
+    return fail("Method not allowed.",405);
+  }
+  const refillMatch = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/refill-requests(?:\/([0-9a-f-]+)\/status)?$/i);
+  if (refillMatch) {
+    const [, familyId, requestId] = refillMatch;
+    const role = await roleFor(env,user.id,familyId);
+    if (role !== "admin") return fail("Administrator access required.",403);
+    if (request.method === "GET" && !requestId) {
+      const rows = await env.DB.prepare("SELECT r.id,r.status,r.requested_at,r.handled_at,m.id AS medicine_id,m.name AS medicine_name,m.strength,p.id AS person_id,p.display_name AS person_name,d.label AS device_label FROM medicine_refill_requests r JOIN medicines m ON m.id=r.medicine_id JOIN family_people p ON p.id=r.person_id JOIN read_only_devices d ON d.id=r.device_id WHERE r.family_id=? ORDER BY CASE r.status WHEN 'pending' THEN 0 ELSE 1 END,r.requested_at DESC LIMIT 100").bind(familyId).all();
+      return json({ requests:rows.results || [] });
+    }
+    if (request.method === "POST" && requestId) {
+      const body = await request.json().catch(()=>null);
+      const status = body?.status;
+      if (!["ordered","dismissed"].includes(status)) return fail("Choose Ordered or Dismissed.");
+      const result = await env.DB.prepare("UPDATE medicine_refill_requests SET status=?,handled_at=CURRENT_TIMESTAMP,handled_by=? WHERE id=? AND family_id=? AND status='pending'").bind(status,user.id,requestId,familyId).run();
+      if (!result.meta?.changes) return fail("Pending refill request not found.",404);
+      return json({ success:true,status });
     }
     return fail("Method not allowed.",405);
   }
@@ -362,6 +401,7 @@ export default {
       else if (url.pathname === "/api/login" && request.method === "POST") response = await login(request,env);
       else if (url.pathname === "/api/device/pair" && request.method === "POST") response = await devicePair(request,env);
       else if (url.pathname === "/api/device/snapshot" && request.method === "GET") response = await deviceSnapshot(request,env);
+      else if (url.pathname === "/api/device/refill-requests" && request.method === "POST") response = await deviceRefillRequest(request,env);
       else if (url.pathname.startsWith("/api/")) response = await api(request,env,url);
       else response = fail("Not found.",404);
     } catch (error) {
