@@ -15,7 +15,11 @@ export async function pairingCodeHash(code, pepper) {
   return pinLookupHash(code, pepper);
 }
 export function generatePairingCode() {
-  return String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+  const range = 0x100000000;
+  const limit = range - (range % 1000000);
+  const value = new Uint32Array(1);
+  do { crypto.getRandomValues(value); } while (value[0] >= limit);
+  return String(value[0] % 1000000).padStart(6, "0");
 }
 export const PBKDF2_ITERATIONS = 100000;
 export async function passwordHash(value, pepper, salt = crypto.randomUUID(), iterations = PBKDF2_ITERATIONS) {
