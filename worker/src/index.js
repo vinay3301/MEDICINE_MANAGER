@@ -187,7 +187,7 @@ async function deviceSnapshot(request, env) {
   const device = await env.DB.prepare("SELECT id,family_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
   if (!device) return fail("This device access has been revoked or is invalid.", 401);
   await env.DB.prepare("UPDATE read_only_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE id=?").bind(device.id).run();
-  const rows = await env.DB.prepare("SELECT m.id,m.person_id,p.display_name AS person_name,m.name,m.strength,m.tablets_per_dose,m.doses_per_day,m.available_tablets,m.refill_alert_days,m.expiry_date FROM medicines m JOIN family_people p ON p.id=m.person_id AND p.family_id=m.family_id WHERE m.family_id=? AND m.is_active=1 AND p.is_active=1 ORDER BY p.display_name,m.name").bind(device.family_id).all();
+  const rows = await env.DB.prepare("SELECT m.id,m.person_id,p.display_name AS person_name,m.name,m.strength,m.tablets_per_dose,m.doses_per_day,m.available_tablets,m.refill_alert_days,m.expiry_date FROM medicines m JOIN family_people p ON p.id=m.person_id AND p.family_id=m.family_id WHERE m.family_id=? AND m.is_active=1 AND p.is_active=1 ORDER BY CASE WHEN m.available_tablets<=0 OR (m.expiry_date IS NOT NULL AND m.expiry_date<date('now')) OR (m.available_tablets/(m.tablets_per_dose*m.doses_per_day))<=m.refill_alert_days THEN 0 ELSE 1 END,p.display_name,m.name").bind(device.family_id).all();
   const people = await env.DB.prepare("SELECT display_name FROM family_people WHERE family_id=? AND is_active=1 ORDER BY display_name").bind(device.family_id).all();
   return json({ family_id: device.family_id, medicines: rows.results || [], people: people.results || [], synced_at: new Date().toISOString() });
 }
