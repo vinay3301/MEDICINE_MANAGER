@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="horizontal"
+    android:gravity="center_vertical"
+    android:paddingTop="2dp"
+    android:paddingBottom="2dp">
+    <TextView
+        android:id="@+id/widget_medicine_name"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:text="Medicine"
+        android:textColor="#1E293B"
+        android:textSize="12sp"
+        android:maxLines="1" />
+    <TextView
+        android:id="@+id/widget_medicine_status"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="Refill soon"
+        android:textColor="#2459A6"
+        android:textSize="11sp"
+        android:maxLines="1" />
+</LinearLayout>
