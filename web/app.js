@@ -87,7 +87,7 @@ async function loadDashboard() {
   const me=await api("/api/me"); state.families=me.families||[];
   const family=state.families.find(f=>f.role==="admin"); if(!family) throw new Error("This PIN does not have administrator access.");
   state.familyId=family.id; $("family-name").textContent=family.name;
-  await refreshData(); $("login-panel").hidden=true; $("dashboard").hidden=false; setConnection("Synced",true);
+  await refreshData(); await refreshDevices(); $("login-panel").hidden=true; $("dashboard").hidden=false; setConnection("Synced",true);
 }
 $("login-form").addEventListener("submit",async event=>{
   event.preventDefault(); $("login-error").textContent="";
