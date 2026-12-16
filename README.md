@@ -37,10 +37,10 @@ The Pages repository is public, so it must contain only public application code.
 |---|---|
 | Initial D1 schema and PIN-authentication foundation | Implemented; merged to `main` |
 | GitHub Pages workflow | Implemented |
-| Administrator medicine create/edit/archive UI and API | Added in PR #2; awaiting review and validation |
-| Stock adjustment with audit movement | Added in PR #2; awaiting review and validation |
-| Days-remaining and refill status display | Added in PR #2; awaiting review and validation |
-| Purchase orders and received-stock workflow | Not implemented |
+| Administrator medicine create/edit/archive UI and API | Implemented; merged in PR #2 |
+| Stock adjustment with audit movement | Implemented; merged in PR #2 |
+| Days-remaining and refill status display | Implemented; merged in PR #2 |
+| Purchase orders, cancellation, receipt confirmation and received-stock audit | Implemented in PR #3; awaiting review and validation |
 | Android read-only widget and device provisioning | Scaffolding only; not implemented |
 | Local notifications and background sync | Not implemented |
 | Production deployment and end-to-end security verification | Not completed |
@@ -49,7 +49,7 @@ The Pages repository is public, so it must contain only public application code.
 
 ## Development validation
 
-The GitHub Actions validation workflow checks Worker JavaScript syntax, applies the SQL migrations to SQLite for schema validation, and builds the Android debug app. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
+The GitHub Actions validation workflow checks Worker JavaScript syntax, applies the SQL migrations to SQLite for schema validation, and builds the Android debug app. Purchase receipt processing records actual tablets received and prevents a purchase item from adding stock more than once. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
 
 ## Deployment prerequisites
 
