@@ -18,6 +18,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.glance.appwidget.updateAll
 import family.medicinemanager.sync.MedicineSyncWorker
 import family.medicinemanager.widget.MedicineWidget
 import java.util.concurrent.TimeUnit
