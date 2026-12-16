@@ -44,7 +44,7 @@ export function summarizeMedicines(medicines, today = new Date()) {
     if (result.refillLevel === "out") summary.outOfStock++;
     if (result.expiryLevel === "expired") summary.expired++;
     if (result.expiryLevel === "soon") summary.expiringSoon++;
+    if (["soon", "out"].includes(result.refillLevel) || ["soon", "expired"].includes(result.expiryLevel)) summary.needsAttention++;
   }
-  summary.needsAttention = summary.refillSoon + summary.outOfStock + summary.expired + summary.expiringSoon;
   return summary;
 }
