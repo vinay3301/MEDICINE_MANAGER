@@ -38,14 +38,14 @@ The Pages repository is public, so it contains only public application code. Med
 
 | Area | Status |
 |---|---|
-| D1 schema, globally unique PIN registration and multi-family account isolation | In progress in this PR |
+| D1 schema, globally unique PIN registration and multi-family account isolation | Implemented (PR #7; remote migration 0006 pending deployment) |
 | GitHub Pages workflow | Implemented |
 | Administrator medicine create/edit/archive and stock adjustment | Implemented (PR #2) |
 | Purchase orders, cancellation, receipt confirmation and stock audit | Implemented (PR #3) |
 | Refill and expiry dashboard calculations | Implemented (PR #4) |
-| Read-only device provisioning, token hashing and revocation | Implemented in this PR |
-| Android read-only widget, encrypted credential/cache and on-demand sync | Implemented in this PR |
-| Six-hour network-constrained background sync and local refill notifications | Implemented in this PR |
+| Read-only device provisioning, token hashing and revocation | Implemented (PR #5) |
+| Android read-only widget, encrypted credential/cache and on-demand sync | Implemented (PR #5) |
+| Six-hour network-constrained background sync and local refill notifications | Implemented (PR #5) |
 | Production deployment and end-to-end security verification | Requires owner setup and verification |
 
 **Do not enter real medicine records or rely on reminders yet.** Multi-family registration must be merged, deployed and end-to-end tested before family accounts are created. The widget and notification code are implemented, but live data requires Worker deployment, a one-time device token, and phone setup.
@@ -57,15 +57,16 @@ GitHub Actions checks Worker and frontend JavaScript syntax, runs refill/expiry 
 ## Deployment and first-time setup
 
 1. Confirm the dedicated Cloudflare D1 database `medicine-manager-data` and ID in `worker/wrangler.toml`.
-2. Configure Worker secrets `BOOTSTRAP_KEY` and `PIN_PEPPER` in Cloudflare. Never commit secret values.
-3. Apply all D1 migrations and deploy the Worker.
-4. Test the Worker health endpoint. New families register through the administrator website with a family name, first family member and unique 4-digit PIN; the one-time bootstrap endpoint is retained only for controlled legacy setup.
-5. Configure the deployed Worker URL for the GitHub Pages administrator interface.
-6. Verify PIN login, family isolation, lockout, session expiry, CORS and admin write permissions with test records.
-7. Sign in to the administrator dashboard. Under **Read-only family devices**, create a named device and copy its one-time token. The token is not shown again; revoke and recreate the device if it is lost.
-8. Build/install the Android APK on the family phone. Enter the HTTPS Worker URL and one-time token, then choose **Connect and sync**.
-9. Add the Medicine Manager widget using the Android home-screen widget picker. Grant notification permission if local refill alerts are wanted.
-10. Verify a revoked device receives HTTP 401, device credentials cannot access write routes, the widget shows its last successful snapshot offline, and notifications work after sync.
+2. In GitHub repository **Settings → Secrets and variables → Actions**, add `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. The API token should be scoped to this Cloudflare account with **Workers Scripts: Edit** and **D1: Edit** permissions. Never commit or paste these values into source files.
+3. Configure Worker secrets `BOOTSTRAP_KEY` and `PIN_PEPPER` in Cloudflare. These remain Worker runtime secrets and are separate from the GitHub deployment credentials.
+4. Open **Actions → Deploy medicine API to Cloudflare → Run workflow**. This workflow applies pending remote D1 migrations first, then deploys `medicine-manager-api`. Check both steps are green before using the updated API.
+5. Test the Worker health endpoint. New families register through the administrator website with a family name, first family member and unique 4-digit PIN; the one-time bootstrap endpoint is retained only for controlled legacy setup.
+6. Configure the deployed Worker URL for the GitHub Pages administrator interface.
+7. Verify PIN login, family isolation, lockout, session expiry, CORS and admin write permissions with test records.
+8. Sign in to the administrator dashboard. Under **Read-only family devices**, create a named device and copy its one-time token. The token is not shown again; revoke and recreate the device if it is lost.
+9. Build/install the Android APK on the family phone. Enter the HTTPS Worker URL and one-time token, then choose **Connect and sync**.
+10. Add the Medicine Manager widget using the Android home-screen widget picker. Grant notification permission if local refill alerts are wanted.
+11. Verify a revoked device receives HTTP 401, device credentials cannot access write routes, the widget shows its last successful snapshot offline, and notifications work after sync.
 
 Never put the PIN, bootstrap key, device token, session token or medicine information in GitHub issues, commits, screenshots or public logs. PIN-only accounts have no self-service recovery; a forgotten PIN currently requires a controlled administrator recovery process.
 
