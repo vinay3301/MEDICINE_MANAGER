@@ -4,7 +4,8 @@ A family medicine stock tracker and refill reminder. The administrator maintains
 
 ## Product boundaries
 
-- The administrator signs in with a 4-digit PIN.
+- Each family independently registers an administrator using a globally unique 4-digit PIN; no email, password or Family ID is required.
+- A duplicate PIN is rejected during registration. Administrators sign in using only their PIN; forgotten PINs cannot currently be recovered.
 - Family members do not use the administrator website or edit records.
 - Medicine stock is tracked in tablets, including partial sheets.
 - Remaining days are estimated from actual available tablets and the prescribed tablets-per-dose and doses-per-day values.
@@ -37,7 +38,7 @@ The Pages repository is public, so it contains only public application code. Med
 
 | Area | Status |
 |---|---|
-| D1 schema and 4-digit administrator PIN foundation | Implemented |
+| D1 schema, globally unique PIN registration and multi-family account isolation | In progress in this PR |
 | GitHub Pages workflow | Implemented |
 | Administrator medicine create/edit/archive and stock adjustment | Implemented (PR #2) |
 | Purchase orders, cancellation, receipt confirmation and stock audit | Implemented (PR #3) |
@@ -47,7 +48,7 @@ The Pages repository is public, so it contains only public application code. Med
 | Six-hour network-constrained background sync and local refill notifications | Implemented in this PR |
 | Production deployment and end-to-end security verification | Requires owner setup and verification |
 
-**Do not enter real medicine records or rely on reminders yet.** The Worker has not been deployed/configured, and the web app intentionally remains disconnected until its API URL and secrets are set. The widget and notification code are implemented, but live data requires Worker deployment, a one-time device token, and phone setup.
+**Do not enter real medicine records or rely on reminders yet.** Multi-family registration must be merged, deployed and end-to-end tested before family accounts are created. The widget and notification code are implemented, but live data requires Worker deployment, a one-time device token, and phone setup.
 
 ## Validation
 
@@ -58,7 +59,7 @@ GitHub Actions checks Worker and frontend JavaScript syntax, runs refill/expiry 
 1. Confirm the dedicated Cloudflare D1 database `medicine-manager-data` and ID in `worker/wrangler.toml`.
 2. Configure Worker secrets `BOOTSTRAP_KEY` and `PIN_PEPPER` in Cloudflare. Never commit secret values.
 3. Apply all D1 migrations and deploy the Worker.
-4. Test the Worker health endpoint and complete one-time family/admin bootstrap with the private setup key and 4-digit PIN.
+4. Test the Worker health endpoint. New families register through the administrator website with a family name, first family member and unique 4-digit PIN; the one-time bootstrap endpoint is retained only for controlled legacy setup.
 5. Configure the deployed Worker URL for the GitHub Pages administrator interface.
 6. Verify PIN login, family isolation, lockout, session expiry, CORS and admin write permissions with test records.
 7. Sign in to the administrator dashboard. Under **Read-only family devices**, create a named device and copy its one-time token. The token is not shown again; revoke and recreate the device if it is lost.
@@ -66,7 +67,7 @@ GitHub Actions checks Worker and frontend JavaScript syntax, runs refill/expiry 
 9. Add the Medicine Manager widget using the Android home-screen widget picker. Grant notification permission if local refill alerts are wanted.
 10. Verify a revoked device receives HTTP 401, device credentials cannot access write routes, the widget shows its last successful snapshot offline, and notifications work after sync.
 
-The first-time setup key must be kept private and bootstrap must only be used once. Never put the PIN, bootstrap key, device token, session token or medicine information in GitHub issues, commits, screenshots or public logs.
+Never put the PIN, bootstrap key, device token, session token or medicine information in GitHub issues, commits, screenshots or public logs. PIN-only accounts have no self-service recovery; a forgotten PIN currently requires a controlled administrator recovery process.
 
 ## Development approach
 
