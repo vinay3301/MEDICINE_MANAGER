@@ -12,5 +12,5 @@ CREATE TABLE IF NOT EXISTS medicine_refill_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_refill_requests_family_status
   ON medicine_refill_requests(family_id,status,requested_at DESC);
-CREATE UNIQUE INDEX IF NOT EXISTS idx_refill_requests_one_pending_per_device_medicine
-  ON medicine_refill_requests(device_id,medicine_id) WHERE status='pending';
+CREATE UNIQUE INDEX IF NOT EXISTS idx_refill_requests_one_pending_per_family_medicine
+  ON medicine_refill_requests(family_id,medicine_id) WHERE status='pending';
