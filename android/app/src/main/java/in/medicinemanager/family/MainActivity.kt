@@ -55,7 +55,7 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         buildScreen()
         handleRefillIntent(intent)
-        checkForAppUpdate()
+        if (intent.getStringExtra("action") != "refill_request") checkForAppUpdate()
         refreshStatus()
         if (DeviceStore.get(this, "device_token") != null) scheduleSync()
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
