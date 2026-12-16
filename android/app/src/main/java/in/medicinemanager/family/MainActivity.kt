@@ -20,7 +20,6 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import androidx.glance.appwidget.updateAll
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
@@ -127,7 +126,7 @@ class MainActivity : Activity() {
             WorkManager.getInstance(this).cancelAllWorkByTag("medicine-manager-sync")
             codeInput.setText("")
             refreshStatus()
-            CoroutineScope(Dispatchers.Main).launch { MedicineWidget().updateAll(this@MainActivity) }
+            CoroutineScope(Dispatchers.Main).launch { MedicineWidget.updateAll(this@MainActivity) }
         }
         root.addView(TextView(this).apply {
             text = "READ-ONLY FAMILY WIDGET"
