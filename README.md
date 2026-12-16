@@ -8,7 +8,8 @@ A family-oriented medicine stock tracker and refill reminder. The administrator 
 - Family members do not use the administrator website or edit records.
 - Medicine stock is tracked in **tablets**, including partial sheets.
 - Remaining days are estimated from available tablets and the prescribed tablets-per-dose and doses-per-day values.
-- Refill status uses a configurable lead time (default: 2 days).
+- Refill status uses a configurable lead time (default: 2 days); days remaining are calculated from the recorded stock and prescribed daily tablet use.
+- Expiry dates are flagged when expired or within 30 days; the dashboard summary counts each medicine needing attention once.
 - Stock adjustments require a reason and are recorded in the stock movement history.
 - Archiving a medicine preserves its historical records.
 
@@ -39,8 +40,8 @@ The Pages repository is public, so it must contain only public application code.
 | GitHub Pages workflow | Implemented |
 | Administrator medicine create/edit/archive UI and API | Implemented; merged in PR #2 |
 | Stock adjustment with audit movement | Implemented; merged in PR #2 |
-| Days-remaining and refill status display | Implemented; merged in PR #2 |
-| Purchase orders, cancellation, receipt confirmation and received-stock audit | Implemented in PR #3; awaiting review and validation |
+| Days-remaining and refill status display | Implemented; merged in PR #2 |\n| Refill and expiry warning summary with tested date/stock boundaries | Implemented in PR #4; awaiting review and validation |
+| Purchase orders, cancellation, receipt confirmation and received-stock audit | Implemented; merged in PR #3 |
 | Android read-only widget and device provisioning | Scaffolding only; not implemented |
 | Local notifications and background sync | Not implemented |
 | Production deployment and end-to-end security verification | Not completed |
@@ -49,7 +50,7 @@ The Pages repository is public, so it must contain only public application code.
 
 ## Development validation
 
-The GitHub Actions validation workflow checks Worker JavaScript syntax, applies the SQL migrations to SQLite for schema validation, and builds the Android debug app. Purchase receipt processing records actual tablets received and prevents a purchase item from adding stock more than once. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
+The GitHub Actions validation workflow checks Worker and frontend JavaScript syntax, runs automated refill/expiry boundary tests, applies the SQL migrations to SQLite for schema validation, and builds the Android debug app. Purchase receipt processing records actual tablets received and prevents a purchase item from adding stock more than once. Reminder calculations are currently shown in the administrator dashboard; scheduled Android notifications, widget delivery and background sync are not implemented. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
 
 ## Deployment prerequisites
 
