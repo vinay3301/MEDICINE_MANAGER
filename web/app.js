@@ -1,7 +1,7 @@
 // Set this to the deployed Worker URL after the API is deployed.
 import { assessMedicine, summarizeMedicines } from "./reminders.mjs";
 
-const API_BASE = window.MEDICINE_MANAGER_API || "";
+const API_BASE = window.MEDICINE_MANAGER_API || "https://medicine-manager-api.vinaykinnera3301.workers.dev";
 const $ = (id) => document.getElementById(id);
 const state = { token: sessionStorage.getItem("mm-session"), families: [], familyId: null, people: [], medicines: [], editingId: null };
 function setConnection(label, ok = false) {
