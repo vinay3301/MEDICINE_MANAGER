@@ -162,7 +162,7 @@ class MainActivity : Activity() {
             textSize = 11f; letterSpacing = .1f; setTypeface(null, Typeface.BOLD)
             setTextColor(Color.rgb(37, 99, 160)); setPadding(dp(4), dp(22), 0, dp(5))
         })
-        root.addView(TextView(this).apply {
+        familySection.addView(TextView(this).apply {
             text = "Add Medicine Manager from your phone’s home-screen widget list. It shows the latest successful family stock sync, even when the phone is offline. Medicine records can only be changed by the administrator."
             textSize = 13f; setTextColor(Color.rgb(100, 116, 139))
         })
@@ -292,7 +292,7 @@ class MainActivity : Activity() {
                     val assets = json.optJSONArray("assets") ?: return@runCatching null
                     for (i in 0 until assets.length()) {
                         val asset = assets.optJSONObject(i) ?: continue
-                        if (asset.optString("name") == "medicine-manager-release.apk") return@runCatching asset.optString("browser_download_url")
+                        if (asset.optString("name") == "app-release.apk" || asset.optString("name") == "medicine-manager-release.apk") return@runCatching asset.optString("browser_download_url")
                     }
                     null
                 }.getOrNull()
