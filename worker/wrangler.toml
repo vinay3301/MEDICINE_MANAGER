@@ -1,0 +1,16 @@
+name = "medicine-manager-api"
+main = "src/index.js"
+compatibility_date = "2026-12-16"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "medicine-manager-data"
+database_id = "REPLACE_WITH_NEW_D1_DATABASE_ID"
+migrations_dir = "../database/migrations"
+
+[vars]
+APP_ORIGIN = "https://vinay3301.github.io"
+SESSION_TTL_HOURS = "168"
+
+# Set BOOTSTRAP_KEY with a Worker secret before first-time family setup.
+# Never put passwords, bootstrap keys, or session tokens in this file.
