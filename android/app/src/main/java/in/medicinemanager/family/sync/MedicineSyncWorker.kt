@@ -8,7 +8,6 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import androidx.glance.appwidget.updateAll
 import family.medicinemanager.DeviceStore
 import family.medicinemanager.widget.MedicineWidget
 import org.json.JSONObject
@@ -38,7 +37,7 @@ class MedicineSyncWorker(context: Context, params: WorkerParameters) : Coroutine
                 if (code == 401) {
                     DeviceStore.clear(applicationContext)
                     DeviceStore.put(applicationContext, "sync_status", "Device access expired or was revoked. Pair this phone again.")
-                    MedicineWidget().updateAll(applicationContext)
+                    MedicineWidget.updateAll(applicationContext)
                     return Result.failure()
                 }
                 DeviceStore.put(applicationContext, "sync_status", "Sync failed (HTTP $code). Please try again.")
