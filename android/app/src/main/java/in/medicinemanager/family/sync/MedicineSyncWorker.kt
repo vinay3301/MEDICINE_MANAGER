@@ -9,7 +9,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import family.medicinemanager.DeviceStore
-import family.medicinemanager.MedicineWidget
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
