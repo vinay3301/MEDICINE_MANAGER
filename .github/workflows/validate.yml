@@ -2,7 +2,7 @@ name: Validate project
 
 on:
   push:
-    branches: [main, "feature/pin-admin-auth"]
+    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow"]
   pull_request:
   workflow_dispatch:
 
