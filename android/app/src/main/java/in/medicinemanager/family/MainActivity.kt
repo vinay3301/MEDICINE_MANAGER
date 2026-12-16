@@ -54,6 +54,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
+        handleRefillIntent(intent)
         checkForAppUpdate()
         refreshStatus()
         if (DeviceStore.get(this, "device_token") != null) scheduleSync()
@@ -167,6 +168,66 @@ class MainActivity : Activity() {
         })
         root.addView(familySection, matchWrap())
         setContentView(page)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleRefillIntent(intent)
+    }
+
+    private fun handleRefillIntent(source: Intent?) {
+        if (source?.getStringExtra("action") != "refill_request") return
+        val medicineId = source.getStringExtra("medicine_id") ?: return
+        val medicineName = source.getStringExtra("medicine_name") ?: "this medicine"
+        source.removeExtra("action")
+        val token = DeviceStore.get(this, "device_token")
+        if (token.isNullOrBlank()) {
+            AlertDialog.Builder(this).setTitle("Connect family phone")
+                .setMessage("Connect this phone in Family user mode before sending a refill request.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Request a refill?")
+            .setMessage("Send a refill request for $medicineName to your family administrator?")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Send request") { _, _ -> sendRefillRequest(medicineId, medicineName, token) }
+            .show()
+    }
+
+    private fun sendRefillRequest(medicineId: String, medicineName: String, token: String) {
+        CoroutineScope(Dispatchers.Main).launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val connection = (URL("$API_BASE/api/device/refill-requests").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 15000; readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer $token")
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    connection.outputStream.use { it.write(JSONObject().put("medicine_id", medicineId).toString().toByteArray()) }
+                    val responseCode = connection.responseCode
+                    val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    connection.disconnect()
+                    val json = JSONObject(body)
+                    if (responseCode !in 200..299) throw IllegalStateException(json.optString("error", "Could not send request."))
+                    json.optBoolean("already_pending")
+                }
+            }
+            result.onSuccess { alreadyPending ->
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(if (alreadyPending) "Request already sent" else "Request sent")
+                    .setMessage(if (alreadyPending) "A refill request for $medicineName is already waiting for your administrator." else "Your administrator has received your refill request for $medicineName.")
+                    .setPositiveButton("OK", null).show()
+            }.onFailure { error ->
+                AlertDialog.Builder(this@MainActivity).setTitle("Could not send request")
+                    .setMessage(error.message ?: "Please try again after syncing.")
+                    .setPositiveButton("OK", null).show()
+            }
+        }
     }
 
     private fun pairDevice() {
