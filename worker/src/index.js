@@ -105,6 +105,16 @@ function validateMedicine(body) {
   if (body.dose_schedule_json != null && (typeof body.dose_schedule_json !== "string" || body.dose_schedule_json.length > 2000)) return "Schedule is invalid.";
   return null;
 }
+async function deviceSnapshot(request, env) {
+  const token = request.headers.get("Authorization")?.replace(/^Bearer\\s+/i, "");
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return fail("Device authorisation required.", 401);
+  const device = await env.DB.prepare("SELECT id,family_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
+  if (!device) return fail("This device access has been revoked or is invalid.", 401);
+  await env.DB.prepare("UPDATE read_only_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE id=?").bind(device.id).run();
+  const rows = await env.DB.prepare("SELECT m.id,m.person_id,p.display_name AS person_name,m.name,m.strength,m.tablets_per_dose,m.doses_per_day,m.available_tablets,m.refill_alert_days,m.expiry_date FROM medicines m JOIN family_people p ON p.id=m.person_id AND p.family_id=m.family_id WHERE m.family_id=? AND m.is_active=1 AND p.is_active=1 ORDER BY p.display_name,m.name").bind(device.family_id).all();
+  const people = await env.DB.prepare("SELECT display_name FROM family_people WHERE family_id=? AND is_active=1 ORDER BY display_name").bind(device.family_id).all();
+  return json({ family_id: device.family_id, medicines: rows.results || [], people: people.results || [], synced_at: new Date().toISOString() });
+}
 async function api(request, env, url) {
   const user = await authenticate(request, env);
   if (!user) return fail("Authentication required.", 401);
@@ -115,6 +125,31 @@ async function api(request, env, url) {
   if (url.pathname === "/api/me" && request.method === "GET") {
     const rows = await env.DB.prepare("SELECT f.id,f.name,a.role FROM family_user_access a JOIN families f ON f.id=a.family_id WHERE a.user_id=?").bind(user.id).all();
     return json({ user: { id: user.id }, families: rows.results || [] });
+  }
+  const deviceMatch = url.pathname.match(/^\\/api\\/families\\/([0-9a-f-]+)\\/devices(?:\\/([0-9a-f-]+)\\/revoke)?$/i);
+  if (deviceMatch) {
+    const [, familyId, deviceId] = deviceMatch;
+    const role = await roleFor(env, user.id, familyId);
+    if (role !== "admin") return fail("Administrator access required.", 403);
+    if (request.method === "GET" && !deviceId) {
+      const rows = await env.DB.prepare("SELECT id,label,created_at,last_seen_at,revoked_at FROM read_only_devices WHERE family_id=? ORDER BY created_at DESC").bind(familyId).all();
+      return json({ devices: rows.results || [] });
+    }
+    if (request.method === "POST" && !deviceId) {
+      const body = await request.json().catch(() => null);
+      const label = typeof body?.label === "string" ? body.label.trim() : "";
+      if (!label || label.length > 80) return fail("Enter a device label (maximum 80 characters).");
+      const id = randomId();
+      const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+      await env.DB.prepare("INSERT INTO read_only_devices(id,family_id,label,token_hash) VALUES(?,?,?,?)").bind(id,familyId,label,await sha256(token)).run();
+      return json({ id, label, token, created_at: new Date().toISOString() }, 201);
+    }
+    if (request.method === "POST" && deviceId) {
+      const result = await env.DB.prepare("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=? AND revoked_at IS NULL").bind(deviceId,familyId).run();
+      if (!result.meta?.changes) return fail("Active device not found.",404);
+      return json({ success: true });
+    }
+    return fail("Method not allowed.",405);
   }
   const purchaseMatch = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/purchases(?:\/([0-9a-f-]+)\/(receive|cancel))?$/i);
   if (purchaseMatch) {
@@ -236,6 +271,7 @@ export default {
       if (url.pathname === "/health" && request.method === "GET") response = json({ok:true,service:"medicine-manager-api"});
       else if (url.pathname === "/api/setup" && request.method === "POST") response = await bootstrap(request,env);
       else if (url.pathname === "/api/login" && request.method === "POST") response = await login(request,env);
+      else if (url.pathname === "/api/device/snapshot" && request.method === "GET") response = await deviceSnapshot(request,env);
       else if (url.pathname.startsWith("/api/")) response = await api(request,env,url);
       else response = fail("Not found.",404);
     } catch (error) {
