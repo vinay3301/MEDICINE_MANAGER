@@ -62,7 +62,7 @@ async function refreshData() {
   state.people=people.people||[]; state.medicines=medicines.medicines||[];
   $("people").replaceChildren();
   for(const p of state.people){const card=el("article","person");card.append(el("strong","",p.display_name),el("span","muted",p.relationship||"Family member"));$("people").append(card);}
-  fillPeople(); renderMedicines(); $("last-sync").textContent=`Updated ${new Date().toLocaleTimeString()}`;
+  fillPeople(); renderMedicines(); await refreshPurchases(); $("last-sync").textContent=`Updated ${new Date().toLocaleTimeString()}`;
 }
 async function loadDashboard() {
   const me=await api("/api/me"); state.families=me.families||[];
@@ -99,4 +99,50 @@ async function archiveMedicine(item){
   catch(error){alert(error.message);}
 }
 $("logout").addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST"});}catch{}state.token=null;sessionStorage.removeItem("mm-session");$("dashboard").hidden=true;$("login-panel").hidden=false;setConnection("Signed out");});
+
+function fillPurchaseMedicines() {
+  const select=$("purchase-medicine"); select.replaceChildren();
+  for(const m of state.medicines){const option=el("option","",`${m.name}${m.strength?` · ${m.strength}`:""} · ${m.person_name}`);option.value=m.id;option.dataset.personId=m.person_id;select.append(option);}
+  const personSelect=$("purchase-person");personSelect.replaceChildren();
+  for(const p of state.people){const option=el("option","",p.display_name);option.value=p.id;personSelect.append(option);}
+  const selected=select.selectedOptions[0];if(selected)personSelect.value=selected.dataset.personId;
+  $("purchase-form").querySelector("button[type=submit]").disabled=!state.medicines.length;
+}
+async function refreshPurchases(){
+  if(!state.familyId)return;
+  const data=await api(`/api/families/${state.familyId}/purchases`);
+  const root=$("purchase-list");root.replaceChildren();fillPurchaseMedicines();
+  for(const p of data.purchases||[]){
+    const card=el("article","purchase"),details=el("div");
+    details.append(el("strong","",p.medicine_name),el("p","muted",`${p.person_name} · ${p.sheets} sheet(s) ordered · ${p.supplier||"Supplier not specified"}`));
+    if(p.status==="received")details.append(el("p","muted",`${p.tablets_received} tablets added to stock · Received ${new Date(p.received_at+"Z").toLocaleDateString()}`));
+    else if(p.status==="ordered")details.append(el("p","muted",`Ordered ${p.ordered_at?new Date(p.ordered_at+"Z").toLocaleDateString():""} · Stock not yet increased`));
+    card.append(details,el("span",`purchase-status ${p.status}`,p.status.toUpperCase()));
+    if(p.status==="ordered"){const actions=el("div","purchase-actions"),receive=el("button","","Mark received"),cancel=el("button","secondary","Cancel order");receive.type=cancel.type="button";receive.addEventListener("click",()=>receivePurchase(p));cancel.addEventListener("click",()=>cancelPurchase(p));actions.append(receive,cancel);card.append(actions);}
+    root.append(card);
+  }
+  if(!(data.purchases||[]).length)root.append(el("p","muted","No purchase orders yet."));
+}
+$("purchase-medicine").addEventListener("change",()=>{const option=$("purchase-medicine").selectedOptions[0];if(option)$("purchase-person").value=option.dataset.personId;});
+$("purchase-form").addEventListener("submit",async event=>{
+  event.preventDefault();$("purchase-error").textContent="";
+  const payload={medicine_id:$("purchase-medicine").value,person_id:$("purchase-person").value,sheets:Number($("purchase-sheets").value),supplier:$("purchase-supplier").value.trim(),notes:$("purchase-notes").value.trim()};
+  try{await api(`/api/families/${state.familyId}/purchases`,{method:"POST",body:JSON.stringify(payload)});$("purchase-form").reset();fillPurchaseMedicines();await refreshPurchases();}
+  catch(error){$("purchase-error").textContent=error.message;}
+});
+async function receivePurchase(p){
+  const medicine=state.medicines.find(m=>m.id===p.medicine_id),expected=medicine?Number(p.sheets)*Number(medicine.tablets_per_sheet):"";
+  const raw=prompt(`Enter the actual number of tablets received for ${p.medicine_name}. Stock increases only after confirmation.`,String(expected));
+  if(raw===null)return;const tablets=Number(raw);if(!Number.isFinite(tablets)||tablets<=0){alert("Enter a positive number of tablets received.");return;}
+  const expiry=prompt("Expiry date (YYYY-MM-DD), or leave blank to keep the existing expiry date:")||"";
+  if(expiry&&!/^\d{4}-\d{2}-\d{2}$/.test(expiry)){alert("Use YYYY-MM-DD for the expiry date.");return;}
+  try{await api(`/api/families/${state.familyId}/purchases/${p.id}/receive`,{method:"POST",body:JSON.stringify({tablets_received:tablets,expiry_date:expiry||null})});await refreshData();}
+  catch(error){alert(error.message);}
+}
+async function cancelPurchase(p){
+  if(!confirm(`Cancel the order for ${p.medicine_name}? Available stock will not change.`))return;
+  try{await api(`/api/families/${state.familyId}/purchases/${p.id}/cancel`,{method:"POST"});await refreshPurchases();}
+  catch(error){alert(error.message);}
+}
+
 if(state.token)loadDashboard().catch(error=>{state.token=null;sessionStorage.removeItem("mm-session");setConnection("Sign in required");$("login-error").textContent=error.message;});

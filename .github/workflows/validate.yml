@@ -2,7 +2,7 @@ name: Validate project
 
 on:
   push:
-    branches: [main, "feature/pin-admin-auth"]
+    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow"]
   pull_request:
   workflow_dispatch:
 
@@ -20,6 +20,8 @@ jobs:
           node-version: 22
       - name: Check Worker JavaScript syntax
         run: node --check worker/src/index.js
+      - name: Check administrator web JavaScript syntax
+        run: node --check web/app.js
       - name: Validate D1 migrations with SQLite
         run: |
           python - <<'PY'
@@ -36,6 +38,24 @@ jobs:
           if missing:
               raise SystemExit(f"Missing tables: {sorted(missing)}")
           print("PASS required schema tables")
+          db.execute("INSERT INTO families(id,name) VALUES('f1','Test family')")
+          db.execute("INSERT INTO users(id,email,password_hash) VALUES('u1','test@example.invalid','hash')")
+          db.execute("INSERT INTO family_people(id,family_id,display_name) VALUES('p1','f1','Father')")
+          db.execute("""INSERT INTO medicines(id,family_id,person_id,name,tablets_per_sheet,tablets_per_dose,doses_per_day)
+                        VALUES('m1','f1','p1','Test medicine',10,1,1)""")
+          db.execute("""INSERT INTO purchases(id,family_id,person_id,ordered_at,status,created_by)
+                        VALUES('o1','f1','p1',CURRENT_TIMESTAMP,'ordered','u1')""")
+          db.execute("INSERT INTO purchase_items(id,purchase_id,medicine_id,sheets) VALUES('i1','o1','m1',2)")
+          assert db.execute("SELECT available_tablets FROM medicines WHERE id='m1'").fetchone()[0] == 0
+          db.execute("""INSERT INTO stock_movements(id,family_id,medicine_id,purchase_item_id,movement_type,tablets_delta,created_by)
+                        VALUES('sm1','f1','m1','i1','purchase_received',20,'u1')""")
+          try:
+              db.execute("""INSERT INTO stock_movements(id,family_id,medicine_id,purchase_item_id,movement_type,tablets_delta,created_by)
+                            VALUES('sm2','f1','m1','i1','purchase_received',20,'u1')""")
+              raise AssertionError("Duplicate receipt movement was accepted")
+          except sqlite3.IntegrityError:
+              pass
+          print("PASS purchase receipt uniqueness guard")
           PY
   android:
     name: Android debug build
