@@ -10,7 +10,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.glance.appwidget.updateAll
 import family.medicinemanager.DeviceStore
-import family.medicinemanager.R
 import family.medicinemanager.widget.MedicineWidget
 import org.json.JSONObject
 import java.net.HttpURLConnection
@@ -19,13 +18,14 @@ import java.time.LocalDate
 import java.time.Instant
 import java.time.ZoneId
 
+private const val API_BASE = "https://medicine-manager-api.vinaykinnera3301.workers.dev"
+
 class MedicineSyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
-        val base = DeviceStore.get(applicationContext, "api_url")?.trimEnd('/') ?: return Result.failure()
         val token = DeviceStore.get(applicationContext, "device_token") ?: return Result.failure()
-        if (!base.startsWith("https://") || token.length != 64) return Result.failure()
+        if (token.length != 64) return Result.failure()
         return try {
-            val connection = (URL("$base/api/device/snapshot").openConnection() as HttpURLConnection).apply {
+            val connection = (URL("$API_BASE/api/device/snapshot").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 15000
                 readTimeout = 20000
@@ -37,9 +37,11 @@ class MedicineSyncWorker(context: Context, params: WorkerParameters) : Coroutine
                 connection.disconnect()
                 if (code == 401) {
                     DeviceStore.clear(applicationContext)
+                    DeviceStore.put(applicationContext, "sync_status", "Device access expired or was revoked. Pair this phone again.")
                     MedicineWidget().updateAll(applicationContext)
                     return Result.failure()
                 }
+                DeviceStore.put(applicationContext, "sync_status", "Sync failed (HTTP $code). Please try again.")
                 return Result.retry()
             }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
@@ -47,10 +49,14 @@ class MedicineSyncWorker(context: Context, params: WorkerParameters) : Coroutine
             val snapshot = JSONObject(body)
             DeviceStore.put(applicationContext, "snapshot", snapshot.toString())
             DeviceStore.put(applicationContext, "last_sync", Instant.now().toString())
+            DeviceStore.put(applicationContext, "sync_status", "Family data synced successfully.")
             notifyForLowStock(snapshot)
             MedicineWidget().updateAll(applicationContext)
             Result.success()
-        } catch (_: Exception) { Result.retry() }
+        } catch (error: Exception) {
+            DeviceStore.put(applicationContext, "sync_status", "Sync failed: ${error.message ?: "network error"}")
+            Result.retry()
+        }
     }
 
     private fun notifyForLowStock(snapshot: JSONObject) {

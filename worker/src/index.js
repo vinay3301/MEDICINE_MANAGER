@@ -11,6 +11,16 @@ async function pinLookupHash(pin, pepper) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pepper), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(pin)));
 }
+export async function pairingCodeHash(code, pepper) {
+  return pinLookupHash("device-pair:" + code, pepper);
+}
+export function generatePairingCode() {
+  const range = 0x100000000;
+  const limit = range - (range % 1000000);
+  const value = new Uint32Array(1);
+  do { crypto.getRandomValues(value); } while (value[0] >= limit);
+  return String(value[0] % 1000000).padStart(6, "0");
+}
 export const PBKDF2_ITERATIONS = 100000;
 export async function passwordHash(value, pepper, salt = crypto.randomUUID(), iterations = PBKDF2_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value + pepper), "PBKDF2", false, ["deriveBits"]);
@@ -146,6 +156,31 @@ function validateMedicine(body) {
   if (body.dose_schedule_json != null && (typeof body.dose_schedule_json !== "string" || body.dose_schedule_json.length > 2000)) return "Schedule is invalid.";
   return null;
 }
+async function devicePair(request, env) {
+  if (!env.PIN_PEPPER) return fail("Device pairing is not configured.", 503);
+  const body = await request.json().catch(() => null);
+  const code = typeof body?.code === "string" ? body.code.trim() : "";
+  if (!/^\d{6}$/.test(code)) return fail("Enter the 6-digit pairing code.");
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const throttleKey = await sha256("device-pair:" + ip + env.PIN_PEPPER);
+  const attempts = await env.DB.prepare("SELECT failed_count,locked_until FROM device_pairing_throttles WHERE throttle_key=?").bind(throttleKey).first();
+  if (attempts?.locked_until && Date.parse(attempts.locked_until) > Date.now()) return fail("Too many pairing attempts. Try again after 15 minutes.", 429);
+  const codeHash = await pairingCodeHash(code, env.PIN_PEPPER);
+  const device = await env.DB.prepare("SELECT id FROM read_only_devices WHERE pairing_code_hash=? AND pairing_expires_at>datetime('now') AND revoked_at IS NULL AND paired_at IS NULL").bind(codeHash).first();
+  if (!device) {
+    const failures = Number(attempts?.failed_count || 0) + 1;
+    const locked = failures >= 5 ? new Date(Date.now() + 900000).toISOString() : null;
+    await env.DB.prepare("INSERT INTO device_pairing_throttles(throttle_key,failed_count,locked_until,updated_at) VALUES(?,?,?,?) ON CONFLICT(throttle_key) DO UPDATE SET failed_count=excluded.failed_count,locked_until=excluded.locked_until,updated_at=excluded.updated_at")
+      .bind(throttleKey, failures, locked, new Date().toISOString()).run();
+    return fail("Pairing code is invalid, expired or already used.", 401);
+  }
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const updated = await env.DB.prepare("UPDATE read_only_devices SET token_hash=?,pairing_code_hash=NULL,pairing_expires_at=NULL,paired_at=CURRENT_TIMESTAMP WHERE id=? AND pairing_code_hash=? AND pairing_expires_at>datetime('now') AND revoked_at IS NULL AND paired_at IS NULL")
+    .bind(await sha256(token), device.id, codeHash).run();
+  if (!updated.meta?.changes) return fail("Pairing code has already been used or expired.", 409);
+  await env.DB.prepare("DELETE FROM device_pairing_throttles WHERE throttle_key=?").bind(throttleKey).run();
+  return json({ token, paired: true });
+}
 async function deviceSnapshot(request, env) {
   const token = extractBearerToken(request);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return fail("Device authorisation required.", 401);
@@ -173,7 +208,7 @@ async function api(request, env, url) {
     const role = await roleFor(env, user.id, familyId);
     if (role !== "admin") return fail("Administrator access required.", 403);
     if (request.method === "GET" && !deviceId) {
-      const rows = await env.DB.prepare("SELECT id,label,created_at,last_seen_at,revoked_at FROM read_only_devices WHERE family_id=? ORDER BY created_at DESC").bind(familyId).all();
+      const rows = await env.DB.prepare("SELECT id,label,created_at,last_seen_at,revoked_at,paired_at,CASE WHEN paired_at IS NULL AND pairing_expires_at>datetime('now') THEN 1 ELSE 0 END AS pairing_pending FROM read_only_devices WHERE family_id=? ORDER BY created_at DESC").bind(familyId).all();
       return json({ devices: rows.results || [] });
     }
     if (request.method === "POST" && !deviceId) {
@@ -181,9 +216,12 @@ async function api(request, env, url) {
       const label = typeof body?.label === "string" ? body.label.trim() : "";
       if (!label || label.length > 80) return fail("Enter a device label (maximum 80 characters).");
       const id = randomId();
-      const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-      await env.DB.prepare("INSERT INTO read_only_devices(id,family_id,label,token_hash) VALUES(?,?,?,?)").bind(id,familyId,label,await sha256(token)).run();
-      return json({ id, label, token, created_at: new Date().toISOString() }, 201);
+      const pairingCode = generatePairingCode();
+      const placeholderHash = await sha256(randomId());
+      const codeHash = await pairingCodeHash(pairingCode, env.PIN_PEPPER);
+      await env.DB.prepare("INSERT INTO read_only_devices(id,family_id,label,token_hash,pairing_code_hash,pairing_expires_at) VALUES(?,?,?,?,?,datetime('now','+10 minutes'))")
+        .bind(id,familyId,label,placeholderHash,codeHash).run();
+      return json({ id, label, pairingCode, expiresInSeconds: 600, created_at: new Date().toISOString() }, 201);
     }
     if (request.method === "POST" && deviceId) {
       const result = await env.DB.prepare("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=? AND revoked_at IS NULL").bind(deviceId,familyId).run();
@@ -322,6 +360,7 @@ export default {
       else if (url.pathname === "/api/setup" && request.method === "POST") response = await bootstrap(request,env);
       else if (url.pathname === "/api/register" && request.method === "POST") response = await register(request,env);
       else if (url.pathname === "/api/login" && request.method === "POST") response = await login(request,env);
+      else if (url.pathname === "/api/device/pair" && request.method === "POST") response = await devicePair(request,env);
       else if (url.pathname === "/api/device/snapshot" && request.method === "GET") response = await deviceSnapshot(request,env);
       else if (url.pathname.startsWith("/api/")) response = await api(request,env,url);
       else response = fail("Not found.",404);

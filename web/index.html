@@ -18,8 +18,8 @@
 <label>Notes (optional)<textarea id="purchase-notes" rows="2" maxlength="500"></textarea></label><p id="purchase-error" class="error" role="alert"></p><button type="submit">Save order</button></form>
 <p class="muted small-note">An order does not increase available stock. When it arrives, mark it received and enter the actual tablets received.</p></section>
 <div id="purchase-list" class="purchase-list"><p class="muted">Loading purchase history…</p></div>
-<section class="panel device-panel"><h3>Read-only family devices</h3><p class="muted">Create a one-time access token for your father's Android widget. The token is shown only once. Revoke a device here if its phone is lost or replaced.</p>
-<form id="device-form" class="form-grid"><label>Device name<input id="device-label" maxlength="80" placeholder="Father's phone" required></label><button type="submit">Create widget access</button></form>
+<section class="panel device-panel"><h3>Read-only family devices</h3><p class="muted">Create a 6-digit pairing code for your family member's Android widget. The code expires after 10 minutes and can be used once. The phone receives its secure read-only credential automatically. Revoke a device here if its phone is lost or replaced.</p>
+<form id="device-form" class="form-grid"><label>Device name<input id="device-label" maxlength="80" placeholder="Father's phone" required></label><button type="submit">Generate 6-digit pairing code</button></form>
 <p id="device-error" class="error" role="alert"></p><div id="device-list" class="device-list"><p class="muted">Loading devices…</p></div></section>
 <p class="disclaimer">Stock reminders only. Follow the prescription and contact your pharmacist or doctor if a medicine supply is running low. Do not change or stop a prescribed medicine based on this dashboard.</p></section>
 <footer>Private family records · Securely synchronised</footer></main><script type="module" src="./app.js"></script></body></html>
