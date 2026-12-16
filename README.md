@@ -14,7 +14,8 @@ A family medicine stock tracker and refill reminder. The administrator maintains
 - Expiry dates are flagged when expired or within 30 days.
 - Stock adjustments require a reason and are recorded in the stock movement history.
 - Purchase orders do not increase stock; only confirmed received tablets do.
-- Android offers two separate modes: administrators open the existing dashboard inside the app and sign in with their unique 4-digit PIN; family users pair with a random, six-digit, one-time code and receive read-only sync controls.\n- Paired family users can submit a one-tap refill request for a specific medicine from its widget card. Requests contain no requested quantity and do not create purchase orders or change stock; only the administrator can review, mark ordered, or dismiss them.
+- Android offers two separate modes: administrators open the existing dashboard inside the app and sign in with their unique 4-digit PIN; family users pair with a random, six-digit, one-time code and receive read-only sync controls.
+- Paired family users can submit a one-tap refill request for a specific medicine from its widget card. Requests contain no requested quantity and do not create purchase orders or change stock; only the administrator can review, mark ordered, or dismiss them.
 
 This is a stock-tracking and reminder tool, not a prescribing system. Enter instructions exactly as prescribed. It must not recommend, change, or discontinue a dose. If a medicine supply is running low, contact the pharmacist or prescribing clinician promptly.
 
@@ -45,7 +46,9 @@ The Pages repository is public, so it contains only public application code. Med
 | Administrator medicine create/edit/archive and stock adjustment | Implemented (PR #2) |
 | Purchase orders, cancellation, receipt confirmation and stock audit | Implemented (PR #3) |
 | Refill and expiry dashboard calculations | Implemented (PR #4) |
-| Read-only device provisioning, hashed six-digit pairing codes and revocation | Implemented |\n| Device-originated refill requests, admin review and duplicate-pending guard | Implemented in current feature branch; validation pending |\n| Android admin/user mode selection and member-grouped medicine cards | Implemented in current feature branch; validation pending |
+| Read-only device provisioning, hashed six-digit pairing codes and revocation | Implemented |
+| Device-originated refill requests, admin review and duplicate-pending guard | Implemented in current feature branch; validation pending |
+| Android admin/user mode selection and member-grouped medicine cards | Implemented in current feature branch; validation pending |
 | Colourful Android pairing screen, built-in API URL, encrypted device credential/cache and on-demand sync | Implemented in current feature branch; validation pending |
 | Six-hour network-constrained background sync and local refill notifications | Implemented (PR #5) |
 | Production Worker deployment and initial administrator/device flow | Deployed and manually smoke-tested; full security and Android-device verification remains |
