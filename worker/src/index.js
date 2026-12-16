@@ -12,7 +12,7 @@ async function pinLookupHash(pin, pepper) {
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(pin)));
 }
 export async function pairingCodeHash(code, pepper) {
-  return pinLookupHash(code, pepper);
+  return pinLookupHash("device-pair:" + code, pepper);
 }
 export function generatePairingCode() {
   const range = 0x100000000;
