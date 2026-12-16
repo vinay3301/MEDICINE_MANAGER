@@ -2,7 +2,7 @@ name: Validate project
 
 on:
   push:
-    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status", "feature/final-family-widget-sync", "fix/device-token-auth-header"]
+    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status", "feature/final-family-widget-sync", "fix/device-token-auth-header", "feature/six-digit-device-pairing-colourful-android"]
   pull_request:
   workflow_dispatch:
 
