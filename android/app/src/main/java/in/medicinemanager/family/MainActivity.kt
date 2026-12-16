@@ -3,86 +3,224 @@ package family.medicinemanager
 import android.Manifest
 import android.app.Activity
 import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.content.Context
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.glance.appwidget.updateAll
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.glance.appwidget.updateAll
 import family.medicinemanager.sync.MedicineSyncWorker
 import family.medicinemanager.widget.MedicineWidget
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+private const val API_BASE = "https://medicine-manager-api.vinaykinnera3301.workers.dev"
 
 class MainActivity : Activity() {
-    private lateinit var api: EditText
-    private lateinit var token: EditText
+    private lateinit var root: LinearLayout
+    private lateinit var codeInput: EditText
     private lateinit var status: TextView
+    private lateinit var connectButton: Button
+    private lateinit var syncButton: Button
+    private lateinit var disconnectButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(28, 32, 28, 24) }
-        root.addView(TextView(this).apply { text = "Medicine Manager"; textSize = 25f })
-        root.addView(TextView(this).apply {
-            text = "Connect this phone to the family read-only widget. Ask the administrator for a one-time device token."
-            textSize = 15f; setPadding(0, 12, 0, 20)
-        })
-        api = EditText(this).apply { hint = "Worker API URL (https://…workers.dev)"; setSingleLine(true); setText(DeviceStore.get(this@MainActivity, "api_url") ?: "") }
-        token = EditText(this).apply { hint = "One-time read-only device token"; setSingleLine(true); setText(DeviceStore.get(this@MainActivity, "device_token") ?: "") }
-        root.addView(api, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        root.addView(token, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        root.addView(Button(this).apply {
-            text = "Connect and sync"
-            setOnClickListener {
-                val base = api.text.toString().trim().trimEnd('/')
-                val credential = token.text.toString().trim()
-                if (!base.startsWith("https://") || credential.length != 64 || credential.any { it !in "0123456789abcdef" }) {
-                    status.text = "Enter the HTTPS Worker URL and the 64-character device token."
-                } else {
-                    DeviceStore.put(this@MainActivity, "api_url", base)
-                    DeviceStore.put(this@MainActivity, "device_token", credential)
-                    scheduleSync()
-                    status.text = "Saved securely. Sync requested. Add the Medicine Manager widget to your home screen."
-                }
-            }
-        }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        root.addView(Button(this).apply { text = "Sync now"; setOnClickListener { scheduleSync() } },
-            ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        root.addView(Button(this).apply {
-            text = "Disconnect this phone"
-            setOnClickListener {
-                DeviceStore.clear(this@MainActivity)
-                WorkManager.getInstance(this@MainActivity).cancelUniqueWork("medicine-manager-periodic-sync")
-                status.text = "Disconnected. Cached family information and this phone's token were cleared."
-                CoroutineScope(Dispatchers.Main).launch { MedicineWidget().updateAll(this@MainActivity) }
-            }
-        }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-        status = TextView(this).apply { text = "The widget is read-only. It shows the last successful sync when offline."; setPadding(0, 20, 0, 0) }
-        root.addView(status)
-        setContentView(root)
+        buildScreen()
+        refreshStatus()
+        if (DeviceStore.get(this, "device_token") != null) scheduleSync()
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 20)
         }
-        if (DeviceStore.get(this, "device_token") != null) scheduleSync()
+    }
+
+    private fun buildScreen() {
+        val page = ScrollView(this).apply { setBackgroundColor(Color.rgb(244, 247, 255)) }
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(30), dp(22), dp(28))
+        }
+        page.addView(root)
+        root.addView(TextView(this).apply {
+            text = "FAMILY HEALTH ORGANISER"
+            textSize = 11f; letterSpacing = .14f; setTextColor(Color.rgb(37, 99, 160))
+            setTypeface(null, Typeface.BOLD)
+        })
+        root.addView(TextView(this).apply {
+            text = "Medicine Manager"; textSize = 28f; setTextColor(Color.rgb(28, 48, 78))
+            setTypeface(null, Typeface.BOLD); setPadding(0, dp(7), 0, dp(4))
+        })
+        root.addView(TextView(this).apply {
+            text = "Your family’s medicine stock, at a glance."
+            textSize = 15f; setTextColor(Color.rgb(93, 110, 133)); setPadding(0, 0, 0, dp(20))
+        })
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(20), dp(18), dp(18))
+            background = rounded(Color.WHITE, 22)
+        }
+        root.addView(panel, matchWrap())
+        panel.addView(TextView(this).apply {
+            text = "Connect this phone"; textSize = 20f; setTextColor(Color.rgb(30, 55, 86))
+            setTypeface(null, Typeface.BOLD)
+        })
+        panel.addView(TextView(this).apply {
+            text = "Enter the 6-digit code created by your family administrator. The code works once and expires after 10 minutes."
+            textSize = 14f; setTextColor(Color.rgb(100, 116, 139)); setPadding(0, dp(8), 0, dp(16))
+        })
+        codeInput = EditText(this).apply {
+            hint = "•  •  •  •  •  •"; textSize = 25f; gravity = Gravity.CENTER
+            letterSpacing = .25f; inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
+            setSingleLine(true); setTextColor(Color.rgb(35, 55, 85))
+            background = rounded(Color.rgb(239, 245, 255), 14)
+            setPadding(dp(12), dp(13), dp(12), dp(13))
+        }
+        panel.addView(codeInput, matchWrap())
+        connectButton = actionButton("Connect family widget", Color.rgb(39, 103, 190), Color.WHITE)
+        panel.addView(connectButton, matchWrap())
+        connectButton.setOnClickListener { pairDevice() }
+        status = TextView(this).apply {
+            textSize = 14f; setTextColor(Color.rgb(71, 85, 105)); setPadding(dp(2), dp(16), dp(2), dp(8))
+        }
+        panel.addView(status)
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(16), 0, 0) }
+        root.addView(actions, matchWrap())
+        syncButton = actionButton("↻   Sync now", Color.rgb(225, 239, 255), Color.rgb(33, 86, 151))
+        disconnectButton = actionButton("Disconnect this phone", Color.rgb(255, 235, 235), Color.rgb(170, 54, 54))
+        actions.addView(syncButton, matchWrap())
+        actions.addView(disconnectButton, matchWrap())
+        syncButton.setOnClickListener {
+            if (DeviceStore.get(this, "device_token") == null) {
+                showStatus("Connect this phone first.", false)
+            } else {
+                scheduleSync()
+                showStatus("Sync requested. The result will appear here after it finishes.", true)
+            }
+        }
+        disconnectButton.setOnClickListener {
+            DeviceStore.clear(this)
+            WorkManager.getInstance(this).cancelUniqueWork("medicine-manager-periodic-sync")
+            WorkManager.getInstance(this).cancelAllWorkByTag("medicine-manager-sync")
+            codeInput.setText("")
+            refreshStatus()
+            CoroutineScope(Dispatchers.Main).launch { MedicineWidget().updateAll(this@MainActivity) }
+        }
+        root.addView(TextView(this).apply {
+            text = "READ-ONLY FAMILY WIDGET"
+            textSize = 11f; letterSpacing = .1f; setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.rgb(37, 99, 160)); setPadding(dp(4), dp(22), 0, dp(5))
+        })
+        root.addView(TextView(this).apply {
+            text = "Add Medicine Manager from your phone’s home-screen widget list. It shows the latest successful family stock sync, even when the phone is offline. Medicine records can only be changed by the administrator."
+            textSize = 13f; setTextColor(Color.rgb(100, 116, 139))
+        })
+        setContentView(page)
+    }
+
+    private fun pairDevice() {
+        val code = codeInput.text.toString()
+        if (!Regex("^\\d{6}$").matches(code)) {
+            showStatus("Please enter all 6 digits.", false)
+            return
+        }
+        connectButton.isEnabled = false
+        showStatus("Securely connecting to your family…", true)
+        CoroutineScope(Dispatchers.Main).launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val connection = (URL("$API_BASE/api/device/pair").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 15000; readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    connection.outputStream.use { it.write(JSONObject().put("code", code).toString().toByteArray()) }
+                    val responseCode = connection.responseCode
+                    val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    connection.disconnect()
+                    val json = JSONObject(body)
+                    if (responseCode !in 200..299) throw IllegalStateException(json.optString("error", "Could not connect."))
+                    json.getString("token")
+                }
+            }
+            connectButton.isEnabled = true
+            result.onSuccess { token ->
+                DeviceStore.put(this@MainActivity, "device_token", token)
+                codeInput.setText("")
+                scheduleSync()
+                showStatus("Connected securely! Your family widget is syncing now.", true)
+                hideKeyboard()
+            }.onFailure { showStatus(it.message ?: "Connection failed. Check the code and try again.", false) }
+        }
+    }
+
+    private fun refreshStatus() {
+        val connected = DeviceStore.get(this, "device_token") != null
+        status.text = if (connected) {
+            val last = DeviceStore.get(this, "last_sync")
+            val outcome = DeviceStore.get(this, "sync_status") ?: "Sync queued"
+            "$outcome\\nLast successful sync: ${last ?: "Not yet synced"}"
+        } else "Not connected yet. Ask the administrator to create a pairing code."
+        connectButton.text = if (connected) "This phone is connected" else "Connect family widget"
+        connectButton.isEnabled = !connected
+        codeInput.isEnabled = !connected
+        syncButton.isEnabled = connected
+        disconnectButton.isEnabled = connected
+    }
+
+    private fun showStatus(message: String, success: Boolean) {
+        status.text = message
+        status.setTextColor(if (success) Color.rgb(24, 121, 78) else Color.rgb(180, 45, 45))
     }
 
     private fun scheduleSync() {
         val constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
-        val once = OneTimeWorkRequestBuilder<MedicineSyncWorker>().setConstraints(constraints).build()
-        val periodic = PeriodicWorkRequestBuilder<MedicineSyncWorker>(6, TimeUnit.HOURS).setConstraints(constraints).build()
+        val once = OneTimeWorkRequestBuilder<MedicineSyncWorker>().setConstraints(constraints).addTag("medicine-manager-sync").build()
+        val periodic = PeriodicWorkRequestBuilder<MedicineSyncWorker>(6, TimeUnit.HOURS).setConstraints(constraints).addTag("medicine-manager-sync").build()
         WorkManager.getInstance(this).enqueue(once)
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("medicine-manager-periodic-sync", ExistingPeriodicWorkPolicy.UPDATE, periodic)
     }
+
+    private fun hideKeyboard() {
+        (getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(codeInput.windowToken, 0)
+    }
+
+    private fun actionButton(label: String, backgroundColor: Int, textColor: Int) = Button(this).apply {
+        text = label; textSize = 15f; isAllCaps = false; setTextColor(textColor)
+        background = rounded(backgroundColor, 14); setPadding(dp(10), dp(8), dp(10), dp(8))
+        val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(52))
+        params.bottomMargin = dp(10); layoutParams = params
+    }
+
+    private fun rounded(color: Int, radius: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radius).toFloat()
+    }
+
+    private fun matchWrap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
