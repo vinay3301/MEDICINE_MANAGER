@@ -8,6 +8,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import androidx.glance.appwidget.updateAll
 import family.medicinemanager.DeviceStore
 import family.medicinemanager.R
 import family.medicinemanager.widget.MedicineWidget
