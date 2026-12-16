@@ -21,7 +21,7 @@ Pairing codes are generated with cryptographically secure randomness, stored onl
 
 Each medicine card in the home-screen widget shows the medicine name, remaining tablets and estimated days remaining. Medicines needing attention are highlighted. Tapping **Buy now** opens the app and asks the family user to confirm sending a refill request for that medicine. The request includes the linked family member and medicine; it does not ask for a quantity, place an order, or change stock.
 
-The administrator dashboard displays incoming requests grouped with the family context. The administrator can mark a request **Ordered** after arranging the order, or **Dismiss** it. A second pending request for the same medicine from the same device is prevented. Only the administrator can view and process requests.
+The administrator dashboard displays incoming requests grouped with the family context. The administrator can mark a request **Ordered** after arranging the order, or **Dismiss** it. Only one pending request for the same medicine is allowed across the family’s paired devices. Only the administrator can view and process requests.
 
 The widget shows the latest cached family snapshot while offline. Tapping the widget background opens the app. If the phone is lost or replaced, revoke its device entry in the administrator dashboard and issue a new pairing code. Disconnecting the app clears its local token and cached snapshot.
 
