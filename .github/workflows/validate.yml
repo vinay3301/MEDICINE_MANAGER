@@ -98,13 +98,13 @@ jobs:
                         VALUES('rr1','f1','p1','m1','d1')""")
           try:
               db.execute("""INSERT INTO medicine_refill_requests(id,family_id,person_id,medicine_id,device_id)
-                            VALUES('rr2','f1','p1','m1','d1')""")
-              raise AssertionError("Duplicate pending refill request was accepted")
+                            VALUES('rr2','f1','p1','m1','d2')""")
+              raise AssertionError("Duplicate pending refill request from another device was accepted")
           except sqlite3.IntegrityError:
               pass
           db.execute("UPDATE medicine_refill_requests SET status='ordered' WHERE id='rr1'")
           db.execute("""INSERT INTO medicine_refill_requests(id,family_id,person_id,medicine_id,device_id)
-                        VALUES('rr3','f1','p1','m1','d1')""")
+                        VALUES('rr3','f1','p1','m1','d2')""")
           print("PASS family refill request records and one-pending-request guard")
           PY
   android:
