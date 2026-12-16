@@ -35,8 +35,11 @@ function withCors(response, request, env) {
   for (const [key, value] of Object.entries(cors(request, env))) headers.set(key, value);
   return new Response(response.body, { status: response.status, headers });
 }
+export function extractBearerToken(request) {
+  return request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "") || null;
+}
 async function authenticate(request, env) {
-  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
+  const token = extractBearerToken(request);
   if (!token || token.length !== 64) return null;
   return await env.DB.prepare("SELECT u.id,s.id AS session_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>datetime('now') AND u.is_active=1")
     .bind(await sha256(token)).first();
@@ -106,7 +109,7 @@ function validateMedicine(body) {
   return null;
 }
 async function deviceSnapshot(request, env) {
-  const token = request.headers.get("Authorization")?.replace(/^Bearer\\s+/i, "");
+  const token = extractBearerToken(request);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return fail("Device authorisation required.", 401);
   const device = await env.DB.prepare("SELECT id,family_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
   if (!device) return fail("This device access has been revoked or is invalid.", 401);
