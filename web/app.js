@@ -89,6 +89,30 @@ async function loadDashboard() {
   state.familyId=family.id; $("family-name").textContent=family.name;
   await refreshData(); await refreshDevices(); $("login-panel").hidden=true; $("dashboard").hidden=false; setConnection("Synced",true);
 }
+$("register-form").addEventListener("submit", async event => {
+  event.preventDefault(); $("register-error").textContent = ""; $("register-error").className = "error";
+  const pin = $("register-pin").value, confirmPin = $("register-pin-confirm").value;
+  if (!/^\d{4}$/.test(pin)) { $("register-error").textContent = "Enter a 4-digit PIN."; return; }
+  if (pin !== confirmPin) { $("register-error").textContent = "The PINs do not match."; return; }
+  try {
+    await api("/api/register", { method: "POST", body: JSON.stringify({
+      familyName: $("register-family").value.trim(), memberName: $("register-member").value.trim(),
+      relationship: $("register-relationship").value.trim(), adminPin: pin
+    }) });
+    $("register-form").reset();
+    $("register-error").textContent = "Family account created. Sign in with your new PIN.";
+    $("register-error").className = "success";
+  } catch (error) { $("register-error").textContent = error.message; }
+});
+$("person-form").addEventListener("submit", async event => {
+  event.preventDefault(); $("person-error").textContent = "";
+  try {
+    await api(`/api/families/${state.familyId}/people`, { method: "POST", body: JSON.stringify({
+      display_name: $("person-name").value.trim(), relationship: $("person-relationship").value.trim()
+    }) });
+    $("person-form").reset(); await refreshData();
+  } catch (error) { $("person-error").textContent = error.message; }
+});
 $("login-form").addEventListener("submit",async event=>{
   event.preventDefault(); $("login-error").textContent="";
   const pin=$("pin").value;
