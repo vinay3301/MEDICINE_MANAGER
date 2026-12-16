@@ -90,7 +90,7 @@ function closeMedicineForm(){ $("medicine-panel").hidden=true; state.editingId=n
 async function refreshData() {
   const [people,medicines]=await Promise.all([api(`/api/families/${state.familyId}/people`),api(`/api/families/${state.familyId}/medicines`)]);
   state.people=people.people||[]; state.medicines=medicines.medicines||[];
-  fillPeople(); renderMedicines(); await Promise.all([refreshPurchases(),refreshRefillRequests()]); $("last-sync").textContent=`Updated ${new Date().toLocaleTimeString()}`;
+  fillPeople(); renderMedicines(); await Promise.all([refreshPurchases(),refreshRefillRequests().catch(error=>{const root=$("refill-request-list");root.replaceChildren(el("p","muted","Refill request service is not available yet. Deploy the latest medicine API and migration."));$("refill-request-count").textContent="Unavailable";})]); $("last-sync").textContent=`Updated ${new Date().toLocaleTimeString()}`;
 }
 async function loadDashboard() {
   const me=await api("/api/me"); state.families=me.families||[];
