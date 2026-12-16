@@ -205,7 +205,7 @@ async function deviceRefillRequest(request, env) {
   const inserted = await env.DB.prepare("INSERT OR IGNORE INTO medicine_refill_requests(id,family_id,person_id,medicine_id,device_id) VALUES(?,?,?,?,?)")
     .bind(id,device.family_id,medicine.person_id,medicine.id,device.id).run();
   if (!inserted.meta?.changes) {
-    const existing = await env.DB.prepare("SELECT id,status,requested_at FROM medicine_refill_requests WHERE device_id=? AND medicine_id=? AND status='pending'").bind(device.id,medicine.id).first();
+    const existing = await env.DB.prepare("SELECT id,status,requested_at FROM medicine_refill_requests WHERE family_id=? AND medicine_id=? AND status='pending'").bind(device.family_id,medicine.id).first();
     if (existing) return json({ success:true, already_pending:true, request:existing });
     return fail("The refill request could not be saved. Please try again.",409);
   }
