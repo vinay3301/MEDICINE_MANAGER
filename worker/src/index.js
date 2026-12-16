@@ -126,7 +126,7 @@ async function api(request, env, url) {
     const rows = await env.DB.prepare("SELECT f.id,f.name,a.role FROM family_user_access a JOIN families f ON f.id=a.family_id WHERE a.user_id=?").bind(user.id).all();
     return json({ user: { id: user.id }, families: rows.results || [] });
   }
-  const deviceMatch = url.pathname.match(/^\\/api\\/families\\/([0-9a-f-]+)\\/devices(?:\\/([0-9a-f-]+)\\/revoke)?$/i);
+  const deviceMatch = url.pathname.match(new RegExp("^/api/families/([0-9a-f-]+)/devices(?:/([0-9a-f-]+)/revoke)?$", "i"));
   if (deviceMatch) {
     const [, familyId, deviceId] = deviceMatch;
     const role = await roleFor(env, user.id, familyId);
