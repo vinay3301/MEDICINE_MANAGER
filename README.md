@@ -1,28 +1,29 @@
 # MEDICINE_MANAGER
 
-A family-oriented medicine stock tracker and refill reminder. The administrator maintains medicine records; family members are intended to receive read-only information through an Android home-screen widget.
+A family medicine stock tracker and refill reminder. The administrator maintains records; family members receive read-only information through an Android home-screen widget.
 
 ## Product boundaries
 
 - The administrator signs in with a 4-digit PIN.
 - Family members do not use the administrator website or edit records.
-- Medicine stock is tracked in **tablets**, including partial sheets.
-- Remaining days are estimated from available tablets and the prescribed tablets-per-dose and doses-per-day values.
-- Refill status uses a configurable lead time (default: 2 days); days remaining are calculated from the recorded stock and prescribed daily tablet use.
-- Expiry dates are flagged when expired or within 30 days; the dashboard summary counts each medicine needing attention once.
+- Medicine stock is tracked in tablets, including partial sheets.
+- Remaining days are estimated from actual available tablets and the prescribed tablets-per-dose and doses-per-day values.
+- Refill status uses a configurable lead time (default: 2 days).
+- Expiry dates are flagged when expired or within 30 days.
 - Stock adjustments require a reason and are recorded in the stock movement history.
-- Archiving a medicine preserves its historical records.
+- Purchase orders do not increase stock; only confirmed received tablets do.
+- Read-only Android devices have separate, revocable credentials scoped to one family.
 
 This is a stock-tracking and reminder tool, not a prescribing system. Enter instructions exactly as prescribed. It must not recommend, change, or discontinue a dose. If a medicine supply is running low, contact the pharmacist or prescribing clinician promptly.
 
 ## Architecture
 
-- **GitHub Pages** serves the static administrator web interface.
-- **Cloudflare Worker** provides the authenticated API.
-- **Cloudflare D1** stores shared family records.
-- **Android (Kotlin + Jetpack Glance)** is the planned native read-only widget and local reminder client.
+- **GitHub Pages** serves the static administrator interface.
+- **Cloudflare Worker** provides the authenticated API and scoped device snapshot endpoint.
+- **Cloudflare D1** stores shared family records and device credential hashes.
+- **Android (Kotlin + Jetpack Glance)** provides the read-only home-screen widget, encrypted local cache, background sync and local refill notifications.
 
-The Pages repository is public, so it must contain only public application code. Medicine records, PIN hashes, session tokens, and deployment secrets must stay out of Git.
+The Pages repository is public, so it contains only public application code. Medicine records, PIN hashes, device tokens, session tokens and deployment secrets must stay out of Git.
 
 ## Repository layout
 
@@ -36,36 +37,37 @@ The Pages repository is public, so it must contain only public application code.
 
 | Area | Status |
 |---|---|
-| Initial D1 schema and PIN-authentication foundation | Implemented; merged to `main` |
+| D1 schema and 4-digit administrator PIN foundation | Implemented |
 | GitHub Pages workflow | Implemented |
-| Administrator medicine create/edit/archive UI and API | Implemented; merged in PR #2 |
-| Stock adjustment with audit movement | Implemented; merged in PR #2 |
-| Days-remaining and refill status display | Implemented; merged in PR #2 |\n| Refill and expiry warning summary with tested date/stock boundaries | Implemented in PR #4; awaiting review and validation |
-| Purchase orders, cancellation, receipt confirmation and received-stock audit | Implemented; merged in PR #3 |
-| Android read-only widget and device provisioning | Scaffolding only; not implemented |
-| Local notifications and background sync | Not implemented |
-| Production deployment and end-to-end security verification | Not completed |
+| Administrator medicine create/edit/archive and stock adjustment | Implemented (PR #2) |
+| Purchase orders, cancellation, receipt confirmation and stock audit | Implemented (PR #3) |
+| Refill and expiry dashboard calculations | Implemented (PR #4) |
+| Read-only device provisioning, token hashing and revocation | Implemented in this PR |
+| Android read-only widget, encrypted credential/cache and on-demand sync | Implemented in this PR |
+| Six-hour network-constrained background sync and local refill notifications | Implemented in this PR |
+| Production deployment and end-to-end security verification | Requires owner setup and verification |
 
-**Do not enter real medicine records or rely on reminders yet.** The Worker has not been deployed/configured for this feature, and the web app intentionally remains disconnected until its API URL and secrets are set.
+**Do not enter real medicine records or rely on reminders yet.** The Worker has not been deployed/configured, and the web app intentionally remains disconnected until its API URL and secrets are set. The widget and notification code are implemented, but live data requires Worker deployment, a one-time device token, and phone setup.
 
-## Development validation
+## Validation
 
-The GitHub Actions validation workflow checks Worker and frontend JavaScript syntax, runs automated refill/expiry boundary tests, applies the SQL migrations to SQLite for schema validation, and builds the Android debug app. Purchase receipt processing records actual tablets received and prevents a purchase item from adding stock more than once. Reminder calculations are currently shown in the administrator dashboard; scheduled Android notifications, widget delivery and background sync are not implemented. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
+GitHub Actions checks Worker and frontend JavaScript syntax, runs refill/expiry boundary tests, applies all D1 migrations to SQLite (including device provisioning/revocation and purchase receipt uniqueness), and builds the Android debug APK. Android stores the device token and cached snapshot encrypted using an Android Keystore AES-GCM key. It syncs on demand and approximately every six hours when network connectivity is available. Local stock notifications are evaluated after a successful sync and require Android notification permission. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
 
-## Deployment prerequisites
+## Deployment and first-time setup
 
-Before using the application:
+1. Confirm the dedicated Cloudflare D1 database `medicine-manager-data` and ID in `worker/wrangler.toml`.
+2. Configure Worker secrets `BOOTSTRAP_KEY` and `PIN_PEPPER` in Cloudflare. Never commit secret values.
+3. Apply all D1 migrations and deploy the Worker.
+4. Test the Worker health endpoint and complete one-time family/admin bootstrap with the private setup key and 4-digit PIN.
+5. Configure the deployed Worker URL for the GitHub Pages administrator interface.
+6. Verify PIN login, family isolation, lockout, session expiry, CORS and admin write permissions with test records.
+7. Sign in to the administrator dashboard. Under **Read-only family devices**, create a named device and copy its one-time token. The token is not shown again; revoke and recreate the device if it is lost.
+8. Build/install the Android APK on the family phone. Enter the HTTPS Worker URL and one-time token, then choose **Connect and sync**.
+9. Add the Medicine Manager widget using the Android home-screen widget picker. Grant notification permission if local refill alerts are wanted.
+10. Verify a revoked device receives HTTP 401, device credentials cannot access write routes, the widget shows its last successful snapshot offline, and notifications work after sync.
 
-1. Confirm the dedicated Cloudflare D1 database `medicine-manager-data` and its ID in `worker/wrangler.toml`.
-2. Configure strong Worker secrets `BOOTSTRAP_KEY` and `PIN_PEPPER` using Cloudflare's secret settings. Never commit secret values.
-3. Review and apply all D1 migrations.
-4. Deploy the Worker and test its health endpoint.
-5. Perform one-time family/admin bootstrap using the protected setup key; choose a private 4-digit administrator PIN.
-6. Configure the deployed Worker URL for the GitHub Pages frontend.
-7. Verify authentication, family-level data isolation, rate limiting, read/write permissions, session expiry and CORS using non-production test records before entering real data.
-
-The first-time setup key must be kept private and the bootstrap endpoint must only be used once. Do not put the PIN, bootstrap key, session token, or medicine information in GitHub issues, commits, screenshots, or public logs.
+The first-time setup key must be kept private and bootstrap must only be used once. Never put the PIN, bootstrap key, device token, session token or medicine information in GitHub issues, commits, screenshots or public logs.
 
 ## Development approach
 
-Work is delivered in small pull requests. Update this README whenever implementation scope, setup requirements, validation, or deployment status changes. Do not merge a feature until its required checks pass and the changes have been reviewed.
+Keep this README updated as implementation and deployment status changes. Do not merge a feature until its required checks pass and the changes have been reviewed.

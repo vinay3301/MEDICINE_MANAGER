@@ -2,3 +2,8 @@
 .purchase-panel{margin-bottom:14px}.purchase-list{display:grid;gap:10px;margin-top:12px}.purchase{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center;background:#fff;border:1px solid #e2e8f0;border-radius:12px;padding:14px}.purchase p{margin:5px 0 0}.purchase-status{font-size:.72rem;font-weight:750;letter-spacing:.04em;padding:6px 9px;border-radius:999px;background:#eef2f6;color:#475569;white-space:nowrap}.purchase-status.received{background:#e5f5ec;color:#18794e}.purchase-status.cancelled{background:#f1f2f4;color:#64748b}.purchase-actions{grid-column:1/-1;display:flex;gap:8px;border-top:1px solid #edf0f4;padding-top:10px}.purchase-actions button{font-size:.82rem;padding:8px 11px}.small-note{font-size:.8rem;line-height:1.45}@media(max-width:560px){.purchase{grid-template-columns:1fr}.purchase-status{justify-self:start}}
 
 .reminder-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;margin:0 0 14px}.reminder-tile{display:grid;gap:4px;padding:12px;background:#fff;border:1px solid #e2e8f0;border-radius:11px}.reminder-tile strong{font-size:1.25rem}.reminder-tile span{font-size:.76rem;line-height:1.25}
+
+.device-panel { margin-top: 1rem; }
+.device-panel .form-grid { align-items: end; }
+.device-list { display: grid; gap: .65rem; margin-top: .8rem; }
+.device-list .purchase { align-items: center; }

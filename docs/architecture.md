@@ -37,10 +37,17 @@ This repository and its Cloudflare resources are independent of every other proj
 - Enforce authorisation on every write endpoint, not only by hiding UI controls.
 - Use HTTPS, secure password hashing, rate limits and session expiry before production use.
 
+## Read-only Android devices
+
+- An administrator creates a device credential from the authenticated dashboard. The raw token is returned once; D1 stores only its SHA-256 hash.
+- The device token is scoped to one family and grants only the read-only `GET /api/device/snapshot` endpoint.
+- An administrator can revoke a device at any time. A revoked token receives HTTP 401 on its next sync.
+- Android stores the token and last snapshot encrypted with an AES-GCM key held in Android Keystore. The widget never exposes editing controls.
+
 ## Offline behaviour
 
 Each device may cache the last successfully synchronised read model locally. The Worker/D1 remains the shared source of truth. Admin writes made offline must be queued with an explicit pending state and conflict handling; they must never be shown as synchronised until the Worker confirms them. Viewer devices can display the last cached snapshot and its last-sync time.
 
 ## Notifications
 
-The Android app schedules local notifications on each device after a successful sync. Notifications require permission and appropriate Android battery/background settings. A missed sync or disabled notifications must be visible to the user. The app is a stock reminder, not a medication adherence or clinical decision system.
+The Android app schedules local notifications on each device after a successful sync and evaluates stock thresholds again on each six-hour background sync. Notifications require permission and appropriate Android battery/background settings. A missed sync or disabled notifications must be visible to the user. The app is a stock reminder, not a medication adherence or clinical decision system.

@@ -2,7 +2,7 @@ name: Validate project
 
 on:
   push:
-    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status"]
+    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status", "feature/final-family-widget-sync"]
   pull_request:
   workflow_dispatch:
 
@@ -35,7 +35,7 @@ jobs:
               db.executescript(migration.read_text())
               print(f"PASS {migration}")
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-          required = {"families", "users", "family_user_access", "family_people", "medicines", "purchases", "purchase_items", "stock_movements", "sessions"}
+          required = {"families", "users", "family_user_access", "family_people", "medicines", "purchases", "purchase_items", "stock_movements", "sessions", "read_only_devices"}
           missing = required - tables
           if missing:
               raise SystemExit(f"Missing tables: {sorted(missing)}")
@@ -58,6 +58,11 @@ jobs:
           except sqlite3.IntegrityError:
               pass
           print("PASS purchase receipt uniqueness guard")
+          db.execute("INSERT INTO read_only_devices(id,family_id,label,token_hash) VALUES(?,?,?,?)", ("d1","f1","Father phone","token-hash"))
+          assert db.execute("SELECT COUNT(*) FROM read_only_devices WHERE family_id=? AND revoked_at IS NULL", ("f1",)).fetchone()[0] == 1
+          db.execute("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE id=?", ("d1",))
+          assert db.execute("SELECT COUNT(*) FROM read_only_devices WHERE family_id=? AND revoked_at IS NULL", ("f1",)).fetchone()[0] == 0
+          print("PASS scoped read-only device provisioning and revocation schema")
           PY
   android:
     name: Android debug build

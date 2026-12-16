@@ -87,7 +87,7 @@ async function loadDashboard() {
   const me=await api("/api/me"); state.families=me.families||[];
   const family=state.families.find(f=>f.role==="admin"); if(!family) throw new Error("This PIN does not have administrator access.");
   state.familyId=family.id; $("family-name").textContent=family.name;
-  await refreshData(); $("login-panel").hidden=true; $("dashboard").hidden=false; setConnection("Synced",true);
+  await refreshData(); await refreshDevices(); $("login-panel").hidden=true; $("dashboard").hidden=false; setConnection("Synced",true);
 }
 $("login-form").addEventListener("submit",async event=>{
   event.preventDefault(); $("login-error").textContent="";
@@ -165,3 +165,37 @@ async function cancelPurchase(p){
 }
 
 if(state.token)loadDashboard().catch(error=>{state.token=null;sessionStorage.removeItem("mm-session");setConnection("Sign in required");$("login-error").textContent=error.message;});
+
+
+async function refreshDevices() {
+  if (!state.familyId) return;
+  const data = await api(`/api/families/${state.familyId}/devices`);
+  const root = $("device-list"); root.replaceChildren();
+  for (const device of data.devices || []) {
+    const row = el("article", "purchase");
+    const details = el("div");
+    details.append(el("strong", "", device.label));
+    details.append(el("p", "muted", `Created ${new Date(device.created_at + "Z").toLocaleDateString()} · Last sync: ${device.last_seen_at ? new Date(device.last_seen_at + "Z").toLocaleString() : "Never"}`));
+    if (device.revoked_at) row.append(details, el("span", "purchase-status cancelled", "REVOKED"));
+    else {
+      const revoke = el("button", "danger", "Revoke access"); revoke.type = "button";
+      revoke.addEventListener("click", async () => {
+        if (!confirm(`Revoke widget access for ${device.label}?`)) return;
+        try { await api(`/api/families/${state.familyId}/devices/${device.id}/revoke`, { method: "POST" }); await refreshDevices(); }
+        catch (error) { alert(error.message); }
+      });
+      row.append(details, revoke);
+    }
+    root.append(row);
+  }
+  if (!(data.devices || []).length) root.append(el("p", "muted", "No widget devices have been provisioned."));
+}
+$("device-form").addEventListener("submit", async event => {
+  event.preventDefault(); $("device-error").textContent = "";
+  const label = $("device-label").value.trim();
+  try {
+    const result = await api(`/api/families/${state.familyId}/devices`, { method: "POST", body: JSON.stringify({ label }) });
+    prompt("Copy this one-time read-only device token into Medicine Manager on the family phone. It will not be shown again:", result.token);
+    $("device-form").reset(); await refreshDevices();
+  } catch (error) { $("device-error").textContent = error.message; }
+});
