@@ -160,7 +160,7 @@ async function devicePair(request, env) {
   if (!env.PIN_PEPPER) return fail("Device pairing is not configured.", 503);
   const body = await request.json().catch(() => null);
   const code = typeof body?.code === "string" ? body.code.trim() : "";
-  if (!/^\\d{6}$/.test(code)) return fail("Enter the 6-digit pairing code.");
+  if (!/^\d{6}$/.test(code)) return fail("Enter the 6-digit pairing code.");
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const throttleKey = await sha256("device-pair:" + ip + env.PIN_PEPPER);
   const attempts = await env.DB.prepare("SELECT failed_count,locked_until FROM device_pairing_throttles WHERE throttle_key=?").bind(throttleKey).first();
