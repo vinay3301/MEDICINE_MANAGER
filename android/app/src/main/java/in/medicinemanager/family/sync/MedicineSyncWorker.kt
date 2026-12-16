@@ -2,6 +2,8 @@ package family.medicinemanager.sync
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Intent
 import android.content.Context
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -19,6 +21,8 @@ import java.net.URL
 import java.time.LocalDate
 import java.time.Instant
 import java.time.ZoneId
+import java.util.Locale
+import kotlin.math.floor
 
 private const val API_BASE = "https://medicine-manager-api.vinaykinnera3301.workers.dev"
 
@@ -31,15 +35,21 @@ object MedicineWidget {
             val views = RemoteViews(context.packageName, R.layout.medicine_widget_loading)
             val snapshot = DeviceStore.get(context, "snapshot")
                 ?.let { runCatching { JSONObject(it) }.getOrNull() }
-            val lastSync = DeviceStore.get(context, "last_sync")
             val medicines = snapshot?.optJSONArray("medicines")
-            val total = medicines?.length() ?: 0
-            var attention = 0
+            val people = snapshot?.optJSONArray("people")
+            val firstPerson = people?.optJSONObject(0)?.optString("display_name").orEmpty()
+            val title = if (firstPerson.isNotBlank()) "$firstPerson's Medicine Stock" else "Family Medicine Stock"
+            views.setTextViewText(R.id.widget_title, title)
             views.removeAllViews(R.id.widget_medicine_list)
+            val openIntent = Intent(context, family.medicinemanager.MainActivity::class.java)
+            val openPending = PendingIntent.getActivity(context, 9201, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            views.setOnClickPendingIntent(R.id.widget_root, openPending)
             if (medicines == null) {
                 views.setTextViewText(R.id.widget_summary, "Connect this phone in Medicine Manager to view family stock.")
-                views.setTextViewText(R.id.widget_footer, "Read-only family view")
+                views.setTextViewText(R.id.widget_footer, "Tap to connect this phone")
             } else {
+                var attention = 0
                 for (i in 0 until medicines.length()) {
                     val item = medicines.optJSONObject(i) ?: continue
                     val stock = item.optDouble("available_tablets", 0.0)
@@ -49,38 +59,53 @@ object MedicineWidget {
                     val expiry = item.optString("expiry_date", "")
                     val expired = runCatching { expiry.isNotBlank() && LocalDate.parse(expiry).isBefore(LocalDate.now()) }.getOrDefault(false)
                     val low = !days.isNaN() && days <= threshold
-                    if (low || expired || stock <= 0) attention++
-                    if (i < 4) {
-                        val status = when {
-                            expired -> "Expired"
-                            stock <= 0 -> "Out of stock"
-                            low -> "Refill soon"
-                            days.isNaN() -> "Check schedule"
-                            else -> "${"%.1f".format(days)} days left"
-                        }
+                    val needsRefill = low || expired || stock <= 0
+                    if (needsRefill) attention++
+                    if (i < 3) {
+                        val medicineId = item.optString("id")
+                        val name = item.optString("name", "Medicine")
                         val row = RemoteViews(context.packageName, R.layout.medicine_widget_row)
-                        row.setTextViewText(R.id.widget_medicine_name, item.optString("name", "Medicine"))
-                        row.setTextViewText(R.id.widget_medicine_status, status)
+                        row.setTextViewText(R.id.widget_medicine_name, name)
+                        val daysLabel = when {
+                            expired -> "Expired"
+                            stock <= 0 -> "0 days"
+                            days.isNaN() -> "— days"
+                            else -> "${floor(days).toInt()} days"
+                        }
+                        row.setTextViewText(R.id.widget_medicine_days, daysLabel)
+                        row.setTextViewText(R.id.widget_medicine_status, "${stock.toInt()} tablets remaining")
+                        row.setInt(R.id.widget_medicine_card, "setBackgroundResource",
+                            if (needsRefill) R.drawable.widget_card_refill else R.drawable.widget_card_normal)
+                        row.setTextColor(R.id.widget_medicine_days,
+                            if (needsRefill) android.graphics.Color.rgb(170, 82, 18) else android.graphics.Color.rgb(36, 89, 166))
+                        val requestIntent = Intent(context, family.medicinemanager.MainActivity::class.java).apply {
+                            putExtra("action", "refill_request")
+                            putExtra("medicine_id", medicineId)
+                            putExtra("medicine_name", name)
+                        }
+                        val requestPending = PendingIntent.getActivity(context, medicineId.hashCode(), requestIntent,
+                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                        row.setOnClickPendingIntent(R.id.widget_medicine_buy, requestPending)
                         views.addView(R.id.widget_medicine_list, row)
                     }
                 }
-                views.setTextViewText(R.id.widget_summary, "$total medicines · $attention need attention")
-                if (total > 4) {
+                val total = medicines.length()
+                views.setTextViewText(R.id.widget_summary,
+                    if (attention == 0) "$total medicines · Stock looks sufficient" else "$attention refill${if (attention == 1) "" else "s"} needed")
+                if (total > 3) {
                     val more = RemoteViews(context.packageName, R.layout.medicine_widget_row)
-                    more.setTextViewText(R.id.widget_medicine_name, "+ ${total - 4} more medicines")
+                    more.setTextViewText(R.id.widget_medicine_name, "+ ${total - 3} more medicines")
+                    more.setTextViewText(R.id.widget_medicine_days, "")
                     more.setTextViewText(R.id.widget_medicine_status, "")
+                    more.setViewVisibility(R.id.widget_medicine_buy, android.view.View.GONE)
                     views.addView(R.id.widget_medicine_list, more)
                 }
-                val syncLabel = lastSync?.let {
-                    runCatching { Instant.parse(it).atZone(ZoneId.systemDefault()).toLocalTime().toString().take(5) }.getOrNull()
-                } ?: "Not synced"
-                views.setTextViewText(R.id.widget_footer, "Read-only · Last sync: $syncLabel")
+                views.setTextViewText(R.id.widget_footer, "Tap to manage medicines")
             }
             manager.updateAppWidget(id, views)
         }
     }
 }
-
 class MedicineWidgetReceiver : android.appwidget.AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         MedicineWidget.updateAll(context)
