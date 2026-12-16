@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var connectButton: Button
     private lateinit var syncButton: Button
     private lateinit var disconnectButton: Button
+    private lateinit var familySection: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -81,11 +82,34 @@ class MainActivity : Activity() {
             text = "Your family’s medicine stock, at a glance."
             textSize = 15f; setTextColor(Color.rgb(93, 110, 133)); setPadding(0, 0, 0, dp(20))
         })
+        val rolePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(12))
+            background = rounded(Color.WHITE, 18)
+        }
+        rolePanel.addView(TextView(this).apply {
+            text = "Choose how to continue"; textSize = 17f; setTextColor(Color.rgb(30,55,86))
+            setTypeface(null, Typeface.BOLD)
+        })
+        rolePanel.addView(TextView(this).apply {
+            text = "Administrators manage the family dashboard. Family users can only sync and request refills."
+            textSize = 13f; setTextColor(Color.rgb(100,116,139)); setPadding(0,dp(5),0,dp(12))
+        })
+        val adminMode = actionButton("Admin dashboard · 4-digit PIN", Color.rgb(39,103,190), Color.WHITE)
+        val userMode = actionButton("Family user · 6-digit device code", Color.rgb(225,239,255), Color.rgb(33,86,151))
+        rolePanel.addView(adminMode, matchWrap())
+        rolePanel.addView(userMode, matchWrap())
+        root.addView(rolePanel, matchWrap())
+        adminMode.setOnClickListener { startActivity(Intent(this, AdminDashboardActivity::class.java)) }
+
+        familySection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        familySection.visibility = if (DeviceStore.get(this, "device_token") != null) View.VISIBLE else View.GONE
+        userMode.setOnClickListener { familySection.visibility = View.VISIBLE }
+
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(20), dp(18), dp(18))
             background = rounded(Color.WHITE, 22)
         }
-        root.addView(panel, matchWrap())
+        familySection.addView(panel, matchWrap())
         panel.addView(TextView(this).apply {
             text = "Connect this phone"; textSize = 20f; setTextColor(Color.rgb(30, 55, 86))
             setTypeface(null, Typeface.BOLD)
@@ -111,7 +135,7 @@ class MainActivity : Activity() {
         }
         panel.addView(status)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(16), 0, 0) }
-        root.addView(actions, matchWrap())
+        familySection.addView(actions, matchWrap())
         syncButton = actionButton("↻   Sync now", Color.rgb(225, 239, 255), Color.rgb(33, 86, 151))
         disconnectButton = actionButton("Disconnect this phone", Color.rgb(255, 235, 235), Color.rgb(170, 54, 54))
         actions.addView(syncButton, matchWrap())
@@ -132,8 +156,8 @@ class MainActivity : Activity() {
             refreshStatus()
             CoroutineScope(Dispatchers.Main).launch { MedicineWidget.updateAll(this@MainActivity) }
         }
-        root.addView(TextView(this).apply {
-            text = "READ-ONLY FAMILY WIDGET"
+        familySection.addView(TextView(this).apply {
+            text = "FAMILY USER MODE · READ-ONLY"
             textSize = 11f; letterSpacing = .1f; setTypeface(null, Typeface.BOLD)
             setTextColor(Color.rgb(37, 99, 160)); setPadding(dp(4), dp(22), 0, dp(5))
         })
@@ -141,6 +165,7 @@ class MainActivity : Activity() {
             text = "Add Medicine Manager from your phone’s home-screen widget list. It shows the latest successful family stock sync, even when the phone is offline. Medicine records can only be changed by the administrator."
             textSize = 13f; setTextColor(Color.rgb(100, 116, 139))
         })
+        root.addView(familySection, matchWrap())
         setContentView(page)
     }
 
