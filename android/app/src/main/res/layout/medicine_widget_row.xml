@@ -1,26 +1,61 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_medicine_card"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:orientation="horizontal"
-    android:gravity="center_vertical"
-    android:paddingTop="2dp"
-    android:paddingBottom="2dp">
-    <TextView
-        android:id="@+id/widget_medicine_name"
-        android:layout_width="0dp"
+    android:orientation="vertical"
+    android:padding="8dp"
+    android:layout_marginBottom="5dp"
+    android:background="@drawable/widget_card_normal">
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_weight="1"
-        android:text="Medicine"
-        android:textColor="#1E293B"
-        android:textSize="12sp"
-        android:maxLines="1" />
-    <TextView
-        android:id="@+id/widget_medicine_status"
-        android:layout_width="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/widget_medicine_name"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Medicine"
+            android:textColor="#1E293B"
+            android:textStyle="bold"
+            android:textSize="12sp"
+            android:maxLines="1" />
+        <TextView
+            android:id="@+id/widget_medicine_days"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="4 days"
+            android:textColor="#2459A6"
+            android:textStyle="bold"
+            android:textSize="15sp" />
+    </LinearLayout>
+    <LinearLayout
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Refill soon"
-        android:textColor="#2459A6"
-        android:textSize="11sp"
-        android:maxLines="1" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <TextView
+            android:id="@+id/widget_medicine_status"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="8 tablets remaining"
+            android:textColor="#475569"
+            android:textSize="10sp" />
+        <Button
+            android:id="@+id/widget_medicine_buy"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:minHeight="0dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:text="Buy now"
+            android:textAllCaps="false"
+            android:textSize="10sp"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#2459A6" />
+    </LinearLayout>
 </LinearLayout>

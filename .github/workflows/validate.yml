@@ -2,7 +2,7 @@ name: Validate project
 
 on:
   push:
-    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status", "feature/final-family-widget-sync", "fix/device-token-auth-header", "feature/six-digit-device-pairing-colourful-android", "feature/android-widget-recovery-and-auto-updates"]
+    branches: [main, "feature/pin-admin-auth", "feature/purchase-refill-workflow", "feature/refill-reminder-status", "feature/final-family-widget-sync", "fix/device-token-auth-header", "feature/six-digit-device-pairing-colourful-android", "feature/android-widget-recovery-and-auto-updates", "feature/mobile-roles-refill-requests-member-cards"]
   pull_request:
   workflow_dispatch:
 
@@ -39,7 +39,7 @@ jobs:
               db.executescript(migration.read_text())
               print(f"PASS {migration}")
           tables = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-          required = {"families", "users", "family_user_access", "family_people", "medicines", "purchases", "purchase_items", "stock_movements", "sessions", "read_only_devices"}
+          required = {"families", "users", "family_user_access", "family_people", "medicines", "purchases", "purchase_items", "stock_movements", "sessions", "read_only_devices", "medicine_refill_requests"}
           missing = required - tables
           if missing:
               raise SystemExit(f"Missing tables: {sorted(missing)}")
@@ -94,6 +94,18 @@ jobs:
           db.execute("UPDATE read_only_devices SET paired_at=created_at WHERE id='d1' AND paired_at IS NULL")
           assert db.execute("SELECT paired_at FROM read_only_devices WHERE id='d1'").fetchone()[0] is not None
           print("PASS expiring one-time device pairing and unique code hash schema")
+          db.execute("""INSERT INTO medicine_refill_requests(id,family_id,person_id,medicine_id,device_id)
+                        VALUES('rr1','f1','p1','m1','d1')""")
+          try:
+              db.execute("""INSERT INTO medicine_refill_requests(id,family_id,person_id,medicine_id,device_id)
+                            VALUES('rr2','f1','p1','m1','d2')""")
+              raise AssertionError("Duplicate pending refill request from another device was accepted")
+          except sqlite3.IntegrityError:
+              pass
+          db.execute("UPDATE medicine_refill_requests SET status='ordered' WHERE id='rr1'")
+          db.execute("""INSERT INTO medicine_refill_requests(id,family_id,person_id,medicine_id,device_id)
+                        VALUES('rr3','f1','p1','m1','d2')""")
+          print("PASS family refill request records and one-pending-request guard")
           PY
   android:
     name: Android debug build and APK artifact

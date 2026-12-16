@@ -49,11 +49,14 @@ class MainActivity : Activity() {
     private lateinit var connectButton: Button
     private lateinit var syncButton: Button
     private lateinit var disconnectButton: Button
+    private lateinit var familySection: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         buildScreen()
-        checkForAppUpdate()
+        val isRefillAction = intent.getStringExtra("action") == "refill_request"
+        handleRefillIntent(intent)
+        if (!isRefillAction) checkForAppUpdate()
         refreshStatus()
         if (DeviceStore.get(this, "device_token") != null) scheduleSync()
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -81,11 +84,34 @@ class MainActivity : Activity() {
             text = "Your family’s medicine stock, at a glance."
             textSize = 15f; setTextColor(Color.rgb(93, 110, 133)); setPadding(0, 0, 0, dp(20))
         })
+        val rolePanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(12))
+            background = rounded(Color.WHITE, 18)
+        }
+        rolePanel.addView(TextView(this).apply {
+            text = "Choose how to continue"; textSize = 17f; setTextColor(Color.rgb(30,55,86))
+            setTypeface(null, Typeface.BOLD)
+        })
+        rolePanel.addView(TextView(this).apply {
+            text = "Administrators manage the family dashboard. Family users can only sync and request refills."
+            textSize = 13f; setTextColor(Color.rgb(100,116,139)); setPadding(0,dp(5),0,dp(12))
+        })
+        val adminMode = actionButton("Admin dashboard · 4-digit PIN", Color.rgb(39,103,190), Color.WHITE)
+        val userMode = actionButton("Family user · 6-digit device code", Color.rgb(225,239,255), Color.rgb(33,86,151))
+        rolePanel.addView(adminMode, matchWrap())
+        rolePanel.addView(userMode, matchWrap())
+        root.addView(rolePanel, matchWrap())
+        adminMode.setOnClickListener { startActivity(Intent(this, AdminDashboardActivity::class.java)) }
+
+        familySection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        familySection.visibility = if (DeviceStore.get(this, "device_token") != null) View.VISIBLE else View.GONE
+        userMode.setOnClickListener { familySection.visibility = View.VISIBLE }
+
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(20), dp(18), dp(18))
             background = rounded(Color.WHITE, 22)
         }
-        root.addView(panel, matchWrap())
+        familySection.addView(panel, matchWrap())
         panel.addView(TextView(this).apply {
             text = "Connect this phone"; textSize = 20f; setTextColor(Color.rgb(30, 55, 86))
             setTypeface(null, Typeface.BOLD)
@@ -111,7 +137,7 @@ class MainActivity : Activity() {
         }
         panel.addView(status)
         val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(16), 0, 0) }
-        root.addView(actions, matchWrap())
+        familySection.addView(actions, matchWrap())
         syncButton = actionButton("↻   Sync now", Color.rgb(225, 239, 255), Color.rgb(33, 86, 151))
         disconnectButton = actionButton("Disconnect this phone", Color.rgb(255, 235, 235), Color.rgb(170, 54, 54))
         actions.addView(syncButton, matchWrap())
@@ -132,16 +158,77 @@ class MainActivity : Activity() {
             refreshStatus()
             CoroutineScope(Dispatchers.Main).launch { MedicineWidget.updateAll(this@MainActivity) }
         }
-        root.addView(TextView(this).apply {
-            text = "READ-ONLY FAMILY WIDGET"
+        familySection.addView(TextView(this).apply {
+            text = "FAMILY USER MODE · READ-ONLY"
             textSize = 11f; letterSpacing = .1f; setTypeface(null, Typeface.BOLD)
             setTextColor(Color.rgb(37, 99, 160)); setPadding(dp(4), dp(22), 0, dp(5))
         })
-        root.addView(TextView(this).apply {
+        familySection.addView(TextView(this).apply {
             text = "Add Medicine Manager from your phone’s home-screen widget list. It shows the latest successful family stock sync, even when the phone is offline. Medicine records can only be changed by the administrator."
             textSize = 13f; setTextColor(Color.rgb(100, 116, 139))
         })
+        root.addView(familySection, matchWrap())
         setContentView(page)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleRefillIntent(intent)
+    }
+
+    private fun handleRefillIntent(source: Intent?) {
+        if (source?.getStringExtra("action") != "refill_request") return
+        val medicineId = source.getStringExtra("medicine_id") ?: return
+        val medicineName = source.getStringExtra("medicine_name") ?: "this medicine"
+        source.removeExtra("action")
+        val token = DeviceStore.get(this, "device_token")
+        if (token.isNullOrBlank()) {
+            AlertDialog.Builder(this).setTitle("Connect family phone")
+                .setMessage("Connect this phone in Family user mode before sending a refill request.")
+                .setPositiveButton("OK", null).show()
+            return
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Request a refill?")
+            .setMessage("Send a refill request for $medicineName to your family administrator?")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Send request") { _, _ -> sendRefillRequest(medicineId, medicineName, token) }
+            .show()
+    }
+
+    private fun sendRefillRequest(medicineId: String, medicineName: String, token: String) {
+        CoroutineScope(Dispatchers.Main).launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val connection = (URL("$API_BASE/api/device/refill-requests").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "POST"; connectTimeout = 15000; readTimeout = 20000
+                        doOutput = true
+                        setRequestProperty("Content-Type", "application/json")
+                        setRequestProperty("Authorization", "Bearer $token")
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    connection.outputStream.use { it.write(JSONObject().put("medicine_id", medicineId).toString().toByteArray()) }
+                    val responseCode = connection.responseCode
+                    val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    connection.disconnect()
+                    val json = JSONObject(body)
+                    if (responseCode !in 200..299) throw IllegalStateException(json.optString("error", "Could not send request."))
+                    json.optBoolean("already_pending")
+                }
+            }
+            result.onSuccess { alreadyPending ->
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle(if (alreadyPending) "Request already sent" else "Request sent")
+                    .setMessage(if (alreadyPending) "A refill request for $medicineName is already waiting for your administrator." else "Your administrator has received your refill request for $medicineName.")
+                    .setPositiveButton("OK", null).show()
+            }.onFailure { error ->
+                AlertDialog.Builder(this@MainActivity).setTitle("Could not send request")
+                    .setMessage(error.message ?: "Please try again after syncing.")
+                    .setPositiveButton("OK", null).show()
+            }
+        }
     }
 
     private fun pairDevice() {
@@ -206,7 +293,7 @@ class MainActivity : Activity() {
                     val assets = json.optJSONArray("assets") ?: return@runCatching null
                     for (i in 0 until assets.length()) {
                         val asset = assets.optJSONObject(i) ?: continue
-                        if (asset.optString("name") == "medicine-manager-release.apk") return@runCatching asset.optString("browser_download_url")
+                        if (asset.optString("name") == "app-release.apk" || asset.optString("name") == "medicine-manager-release.apk") return@runCatching asset.optString("browser_download_url")
                     }
                     null
                 }.getOrNull()

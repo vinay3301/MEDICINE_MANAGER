@@ -1,6 +1,6 @@
 # MEDICINE_MANAGER
 
-A family medicine stock tracker and refill reminder. The administrator maintains records; family members receive read-only information through an Android home-screen widget.
+A family medicine stock tracker and refill reminder. Administrators manage records in the web dashboard or Android app; family members use read-only Android sync and refill-request controls.
 
 ## Product boundaries
 
@@ -14,7 +14,8 @@ A family medicine stock tracker and refill reminder. The administrator maintains
 - Expiry dates are flagged when expired or within 30 days.
 - Stock adjustments require a reason and are recorded in the stock movement history.
 - Purchase orders do not increase stock; only confirmed received tablets do.
-- Read-only Android devices use family-scoped credentials issued after a random, six-digit, one-time pairing code is redeemed.
+- Android offers two separate modes: administrators open the existing dashboard inside the app and sign in with their unique 4-digit PIN; family users pair with a random, six-digit, one-time code and receive read-only sync controls.
+- Paired family users can submit a one-tap refill request for a specific medicine from its widget card. Requests contain no requested quantity and do not create purchase orders or change stock; only the administrator can review, mark ordered, or dismiss them.
 
 This is a stock-tracking and reminder tool, not a prescribing system. Enter instructions exactly as prescribed. It must not recommend, change, or discontinue a dose. If a medicine supply is running low, contact the pharmacist or prescribing clinician promptly.
 
@@ -23,7 +24,7 @@ This is a stock-tracking and reminder tool, not a prescribing system. Enter inst
 - **GitHub Pages** serves the static administrator interface.
 - **Cloudflare Worker** provides the authenticated API and scoped device snapshot endpoint.
 - **Cloudflare D1** stores shared family records and device credential hashes.
-- **Android (Kotlin + native RemoteViews app widget)** provides the read-only home-screen widget, encrypted local cache, background sync and local refill notifications.
+- **Android (Kotlin + native RemoteViews app widget)** provides an in-app administrator dashboard entry, a separate read-only family-user mode, medicine cards with refill requests, encrypted local cache, background sync and local refill notifications.
 
 The Pages repository is public, so it contains only public application code. Medicine records, PIN hashes, device tokens, session tokens and deployment secrets must stay out of Git.
 
@@ -45,16 +46,18 @@ The Pages repository is public, so it contains only public application code. Med
 | Administrator medicine create/edit/archive and stock adjustment | Implemented (PR #2) |
 | Purchase orders, cancellation, receipt confirmation and stock audit | Implemented (PR #3) |
 | Refill and expiry dashboard calculations | Implemented (PR #4) |
-| Read-only device provisioning, hashed six-digit pairing codes and revocation | Implemented in current feature branch; validation pending |
+| Read-only device provisioning, hashed six-digit pairing codes and revocation | Implemented |
+| Device-originated refill requests, admin review and duplicate-pending guard | Implemented in current feature branch; validation pending |
+| Android admin/user mode selection and member-grouped medicine cards | Implemented in current feature branch; validation pending |
 | Colourful Android pairing screen, built-in API URL, encrypted device credential/cache and on-demand sync | Implemented in current feature branch; validation pending |
 | Six-hour network-constrained background sync and local refill notifications | Implemented (PR #5) |
 | Production Worker deployment and initial administrator/device flow | Deployed and manually smoke-tested; full security and Android-device verification remains |
 
-**Do not rely on reminders as a substitute for checking medicine supply or following the prescription.** The administrator registration, login, family-member creation, medicine creation, purchase-order receipt and device-token provisioning flows have been smoke-tested in the deployed environment. The new six-digit Android pairing flow, widget refresh, offline behavior, notification permission and revocation behavior require device-level verification after a fresh APK install.
+**Do not rely on reminders as a substitute for checking medicine supply or following the prescription.** The administrator registration, login, family-member creation, medicine creation, purchase-order receipt and device-token provisioning flows have been smoke-tested in the deployed environment. The refill-request feature requires migration 0008 and Worker deployment before it is available in production. The updated admin/user mode selection, refill-request flow, widget cards, offline behavior, notification permission and revocation behavior require device-level verification after the new signed APK is installed.
 
 ## Validation
 
-GitHub Actions checks Worker and frontend JavaScript syntax, tests PIN hashing/verification, bearer-token parsing and six-digit pairing-code hashing, runs refill/expiry boundary tests, applies all D1 migrations to SQLite (including one-time pairing, device provisioning/revocation and purchase receipt uniqueness), and builds the Android debug APK. The Android job uploads `medicine-manager-android-debug` as a downloadable Actions artifact for 30 days. A separate release workflow publishes signed APKs to GitHub Releases when the permanent signing key is configured; the app checks for newer release versions when opened. Android stores the device token and cached snapshot encrypted using an Android Keystore AES-GCM key. It syncs on demand and approximately every six hours when network connectivity is available. Local stock notifications are evaluated after a successful sync and require Android notification permission. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
+GitHub Actions checks Worker and frontend JavaScript syntax, tests PIN hashing/verification, bearer-token parsing and six-digit pairing-code hashing, runs refill/expiry boundary tests, applies all D1 migrations to SQLite (including one-time pairing, device provisioning/revocation, refill request deduplication and purchase receipt uniqueness), and builds the Android debug APK. The Android job uploads `medicine-manager-android-debug` as a downloadable Actions artifact for 30 days. A separate release workflow publishes signed APKs to GitHub Releases when the permanent signing key is configured; the app checks for newer release versions when opened. Android stores the device token and cached snapshot encrypted using an Android Keystore AES-GCM key. It syncs on demand and approximately every six hours when network connectivity is available. Local stock notifications are evaluated after a successful sync and require Android notification permission. A green CI run does not replace Cloudflare deployment checks or end-to-end security testing.
 
 ## Deployment and first-time setup
 
@@ -67,8 +70,8 @@ GitHub Actions checks Worker and frontend JavaScript syntax, tests PIN hashing/v
 7. Verify PIN login, family isolation, lockout, session expiry, CORS and admin write permissions with test records.
 8. Sign in to the administrator dashboard. Under **Read-only family devices**, create a named device and generate its six-digit pairing code. It expires after 10 minutes and can be used once; the long-lived device credential is issued directly to the app.
 9. Download the `medicine-manager-android-debug` artifact from a successful **Validate project** workflow run (Actions → run → Artifacts), extract the ZIP, and install `app-debug.apk` on the family phone. This is a debug/test APK, not a Play Store release. The production Worker URL is built into the app; enter only the six-digit pairing code and tap **Connect family widget**.
-10. Add the Medicine Manager widget using the Android home-screen widget picker. Grant notification permission if local refill alerts are wanted.
-11. Verify pairing-code expiry, one-time redemption, invalid-attempt throttling, revoked-device HTTP 401, read-only route restrictions, offline cached snapshots and notifications after sync.
+10. Open the app and choose **Admin** for the embedded 4-digit-PIN dashboard, or **Family user** to pair with the 6-digit one-time code. The family-user mode exposes sync controls only. Add the Medicine Manager widget using the Android home-screen widget picker. Grant notification permission if local refill alerts are wanted.
+11. Verify pairing-code expiry, one-time redemption, invalid-attempt throttling, revoked-device HTTP 401, read-only route restrictions, one-pending-refill-request behavior, admin request review, offline cached snapshots and notifications after sync.
 
 Never put the PIN, bootstrap key, device token, session token or medicine information in GitHub issues, commits, screenshots or public logs. PIN-only accounts have no self-service recovery; a forgotten PIN currently requires a controlled administrator recovery process.
 

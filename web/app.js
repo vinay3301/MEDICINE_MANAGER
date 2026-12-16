@@ -39,26 +39,37 @@ function el(tag, className, value) {
   return node;
 }
 function renderMedicines() {
-  const root = $("medicine-list"); root.replaceChildren();
+  const root = $("people"); root.replaceChildren();
   renderReminderSummary();
-  if (!state.medicines.length) { root.append(el("p","muted","No medicines added yet.")); return; }
-  for (const item of state.medicines) {
-    const result = assessMedicine(item);
-    const days = result.daysRemaining;
-    const status = result.refillLevel === "unknown" ? "Check schedule" : result.refillLevel === "out" ? "Out of stock" : result.refillLevel === "soon" ? "Refill soon" : "Stock available";
-    const tone = result.refillLevel === "out" ? "urgent" : result.refillLevel === "soon" ? "soon" : result.refillLevel === "ok" ? "good" : "";
-    const card = el("article","medicine");
-    const info = el("div"); info.append(el("h3","",item.name),el("p","muted",[item.person_name,item.strength].filter(Boolean).join(" · ")));
-    const stock = el("div",`stock ${tone}`); stock.append(el("div","",`${Number(item.available_tablets)} tablets`),el("small","",days === null ? status : `${status} · ${days.toFixed(1)} days left`));
-    if (result.expiryLevel === "expired") stock.append(el("small","urgent","Expired — check with pharmacist before use"));
-    else if (result.expiryLevel === "soon") stock.append(el("small","soon",result.expiryDays === 0 ? "Expires today" : `Expires in ${result.expiryDays} day(s)`));
-    else if (result.expiryLevel === "ok") stock.append(el("small","muted",`Expiry in ${result.expiryDays} days`));
-    const actions = el("div","medicine-actions");
-    const edit = el("button","secondary","Edit"); edit.type="button"; edit.addEventListener("click",()=>openMedicineForm(item));
-    const adjust = el("button","secondary","Adjust stock"); adjust.type="button"; adjust.addEventListener("click",()=>adjustStock(item));
-    const archive = el("button","danger","Archive"); archive.type="button"; archive.addEventListener("click",()=>archiveMedicine(item));
-    actions.append(edit,adjust,archive); card.append(info,stock,actions); root.append(card);
+  if (!state.people.length) { root.append(el("p","muted","No family members added yet.")); return; }
+  for (const person of state.people) {
+    const card = el("article","person member-card");
+    const heading = el("div","member-heading");
+    heading.append(el("div","",person.display_name),el("span","muted",person.relationship||"Family member"));
+    const assigned = state.medicines.filter(m=>m.person_id===person.id);
+    heading.append(el("span","member-count",`${assigned.length} medicine${assigned.length===1?"":"s"}`));
+    card.append(heading);
+    if (!assigned.length) card.append(el("p","muted","No medicines added for this member yet."));
+    for (const item of assigned) {
+      const result = assessMedicine(item), days = result.daysRemaining;
+      const status = result.refillLevel === "unknown" ? "Check schedule" : result.refillLevel === "out" ? "Out of stock" : result.refillLevel === "soon" ? "Refill soon" : "Stock available";
+      const tone = result.refillLevel === "out" ? "urgent" : result.refillLevel === "soon" ? "soon" : result.refillLevel === "ok" ? "good" : "";
+      const medicine = el("div","member-medicine");
+      const details = el("div");
+      details.append(el("h3","",item.name),el("p","muted",item.strength||""));
+      const stock = el("div",`stock ${tone}`);
+      stock.append(el("strong","",`${Number(item.available_tablets)} tablets`),el("small","",days===null?status:`${status} · ${days.toFixed(1)} days left`));
+      if(result.expiryLevel==="expired")stock.append(el("small","urgent","Expired — check with pharmacist before use"));
+      else if(result.expiryLevel==="soon")stock.append(el("small","soon",result.expiryDays===0?"Expires today":`Expires in ${result.expiryDays} day(s)`));
+      const actions=el("div","medicine-actions");
+      const edit=el("button","secondary","Edit");edit.type="button";edit.addEventListener("click",()=>openMedicineForm(item));
+      const adjust=el("button","secondary","Adjust stock");adjust.type="button";adjust.addEventListener("click",()=>adjustStock(item));
+      const archive=el("button","danger","Archive");archive.type="button";archive.addEventListener("click",()=>archiveMedicine(item));
+      actions.append(edit,adjust,archive);medicine.append(details,stock,actions);card.append(medicine);
+    }
+    root.append(card);
   }
+  $("medicine-list").replaceChildren();
 }
 function fillPeople(selected = "") {
   const select=$("medicine-person"); select.replaceChildren();
@@ -79,15 +90,14 @@ function closeMedicineForm(){ $("medicine-panel").hidden=true; state.editingId=n
 async function refreshData() {
   const [people,medicines]=await Promise.all([api(`/api/families/${state.familyId}/people`),api(`/api/families/${state.familyId}/medicines`)]);
   state.people=people.people||[]; state.medicines=medicines.medicines||[];
-  $("people").replaceChildren();
-  for(const p of state.people){const card=el("article","person");card.append(el("strong","",p.display_name),el("span","muted",p.relationship||"Family member"));$("people").append(card);}
-  fillPeople(); renderMedicines(); await refreshPurchases(); $("last-sync").textContent=`Updated ${new Date().toLocaleTimeString()}`;
+  fillPeople(); renderMedicines(); await Promise.all([refreshPurchases(),refreshRefillRequests().catch(error=>{const root=$("refill-request-list");root.replaceChildren(el("p","muted","Refill request service is not available yet. Deploy the latest medicine API and migration."));$("refill-request-count").textContent="Unavailable";})]); $("last-sync").textContent=`Updated ${new Date().toLocaleTimeString()}`;
 }
 async function loadDashboard() {
   const me=await api("/api/me"); state.families=me.families||[];
   const family=state.families.find(f=>f.role==="admin"); if(!family) throw new Error("This PIN does not have administrator access.");
   state.familyId=family.id; $("family-name").textContent=family.name;
   await refreshData(); await refreshDevices(); $("login-panel").hidden=true; $("dashboard").hidden=false; setConnection("Synced",true);
+  if(!state.requestPoll) state.requestPoll=window.setInterval(()=>refreshRefillRequests().catch(()=>{}),60000);
 }
 $("register-form").addEventListener("submit", async event => {
   event.preventDefault(); $("register-error").textContent = ""; $("register-error").className = "error";
@@ -151,6 +161,33 @@ function fillPurchaseMedicines() {
   const selected=select.selectedOptions[0];if(selected)personSelect.value=selected.dataset.personId;
   $("purchase-form").querySelector("button[type=submit]").disabled=!state.medicines.length;
 }
+async function refreshRefillRequests(){
+  if(!state.familyId)return;
+  const data=await api(`/api/families/${state.familyId}/refill-requests`);
+  const root=$("refill-request-list");root.replaceChildren();
+  const requests=data.requests||[],pending=requests.filter(r=>r.status==="pending").length;
+  $("refill-request-count").textContent=pending?`${pending} pending`:"No pending requests";
+  for(const request of requests){
+    const card=el("article","purchase refill-request"),details=el("div");
+    details.append(el("strong","",request.medicine_name),el("p","muted",`${request.person_name} · ${request.device_label} · ${new Date(request.requested_at+"Z").toLocaleString()}`));
+    card.append(details,el("span",`purchase-status ${request.status==="pending"?"soon":request.status}`,request.status.toUpperCase()));
+    if(request.status==="pending"){
+      const actions=el("div","purchase-actions");
+      const ordered=el("button","","Mark ordered");ordered.type="button";ordered.addEventListener("click",()=>updateRefillRequest(request,"ordered"));
+      const dismiss=el("button","secondary","Dismiss");dismiss.type="button";dismiss.addEventListener("click",()=>updateRefillRequest(request,"dismissed"));
+      actions.append(ordered,dismiss);card.append(actions);
+    }
+    root.append(card);
+  }
+  if(!requests.length)root.append(el("p","muted","No refill requests have been sent yet."));
+}
+async function updateRefillRequest(request,status){
+  const label=status==="ordered"?"mark this refill request as ordered":"dismiss this refill request";
+  if(!confirm(`Are you sure you want to ${label} for ${request.medicine_name}?`))return;
+  try{await api(`/api/families/${state.familyId}/refill-requests/${request.id}/status`,{method:"POST",body:JSON.stringify({status})});await refreshRefillRequests();}
+  catch(error){alert(error.message);}
+}
+
 async function refreshPurchases(){
   if(!state.familyId)return;
   const data=await api(`/api/families/${state.familyId}/purchases`);
