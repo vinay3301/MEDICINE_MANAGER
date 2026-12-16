@@ -3,12 +3,16 @@ package family.medicinemanager.sync
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.widget.RemoteViews
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import family.medicinemanager.DeviceStore
+import family.medicinemanager.R
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -119,7 +123,7 @@ class MedicineSyncWorker(context: Context, params: WorkerParameters) : Coroutine
             DeviceStore.put(applicationContext, "last_sync", Instant.now().toString())
             DeviceStore.put(applicationContext, "sync_status", "Family data synced successfully.")
             notifyForLowStock(snapshot)
-            MedicineWidget().updateAll(applicationContext)
+            MedicineWidget.updateAll(applicationContext)
             Result.success()
         } catch (error: Exception) {
             DeviceStore.put(applicationContext, "sync_status", "Sync failed: ${error.message ?: "network error"}")
