@@ -21,6 +21,9 @@ import androidx.work.WorkManager
 import family.medicinemanager.sync.MedicineSyncWorker
 import family.medicinemanager.widget.MedicineWidget
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 class MainActivity : Activity() {
     private lateinit var api: EditText
@@ -62,7 +65,7 @@ class MainActivity : Activity() {
                 DeviceStore.clear(this@MainActivity)
                 WorkManager.getInstance(this@MainActivity).cancelUniqueWork("medicine-manager-periodic-sync")
                 status.text = "Disconnected. Cached family information and this phone's token were cleared."
-                MedicineWidget().updateAll(this@MainActivity)
+                CoroutineScope(Dispatchers.Main).launch { MedicineWidget().updateAll(this@MainActivity) }
             }
         }, ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
         status = TextView(this).apply { text = "The widget is read-only. It shows the last successful sync when offline."; setPadding(0, 20, 0, 0) }
