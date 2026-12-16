@@ -3,10 +3,10 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 android {
-    namespace = "in.medicinemanager.family"
+    namespace = "family.medicinemanager"
     compileSdk = 36
     defaultConfig {
-        applicationId = "in.medicinemanager.family"
+        applicationId = "family.medicinemanager"
         minSdk = 26
         targetSdk = 36
         versionCode = 1
