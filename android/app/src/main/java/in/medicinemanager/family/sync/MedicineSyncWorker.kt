@@ -34,7 +34,12 @@ class MedicineSyncWorker(context: Context, params: WorkerParameters) : Coroutine
             val code = connection.responseCode
             if (code !in 200..299) {
                 connection.disconnect()
-                return if (code == 401) Result.failure() else Result.retry()
+                if (code == 401) {
+                    DeviceStore.clear(applicationContext)
+                    MedicineWidget().updateAll(applicationContext)
+                    return Result.failure()
+                }
+                return Result.retry()
             }
             val body = connection.inputStream.bufferedReader().use { it.readText() }
             connection.disconnect()
