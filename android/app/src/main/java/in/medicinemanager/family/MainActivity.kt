@@ -179,12 +179,17 @@ class MainActivity : Activity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        refreshStatus()
+    }
+
     private fun refreshStatus() {
         val connected = DeviceStore.get(this, "device_token") != null
         status.text = if (connected) {
             val last = DeviceStore.get(this, "last_sync")
             val outcome = DeviceStore.get(this, "sync_status") ?: "Sync queued"
-            "$outcome\\nLast successful sync: ${last ?: "Not yet synced"}"
+            "$outcome\nLast successful sync: ${last ?: "Not yet synced"}"
         } else "Not connected yet. Ask the administrator to create a pairing code."
         connectButton.text = if (connected) "This phone is connected" else "Connect family widget"
         connectButton.isEnabled = !connected
