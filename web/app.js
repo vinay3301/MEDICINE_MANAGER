@@ -49,7 +49,7 @@ function renderMedicines() {
     const tone = result.refillLevel === "out" ? "urgent" : result.refillLevel === "soon" ? "soon" : result.refillLevel === "ok" ? "good" : "";
     const card = el("article","medicine");
     const info = el("div"); info.append(el("h3","",item.name),el("p","muted",[item.person_name,item.strength].filter(Boolean).join(" · ")));
-    const stock = el("div,`stock ${tone}`); stock.append(el("div","",`${Number(item.available_tablets)} tablets`),el("small","",days === null ? status : `${status} · ${days.toFixed(1)} days left`));
+    const stock = el("div",`stock ${tone}`); stock.append(el("div","",`${Number(item.available_tablets)} tablets`),el("small","",days === null ? status : `${status} · ${days.toFixed(1)} days left`));
     if (result.expiryLevel === "expired") stock.append(el("small","urgent","Expired — check with pharmacist before use"));
     else if (result.expiryLevel === "soon") stock.append(el("small","soon",result.expiryDays === 0 ? "Expires today" : `Expires in ${result.expiryDays} day(s)`));
     else if (result.expiryLevel === "ok") stock.append(el("small","muted",`Expiry in ${result.expiryDays} days`));
