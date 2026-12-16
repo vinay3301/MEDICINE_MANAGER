@@ -40,7 +40,7 @@ function withCors(response, request, env) {
   return new Response(response.body, { status: response.status, headers });
 }
 async function authenticate(request, env) {
-  const token = request.headers.get("Authorization")?.replace(/^Bearer\\s+/i, "");
+  const token = request.headers.get("Authorization")?.replace(/^Bearer\s+/i, "");
   if (!token || token.length !== 64) return null;
   const row = await env.DB.prepare(
     "SELECT u.id, s.id AS session_id FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at > datetime('now') AND u.is_active=1"
@@ -61,7 +61,7 @@ async function bootstrap(request, env) {
   const body = await request.json().catch(() => null);
   if (!body || typeof body.familyName !== "string" || typeof body.adminPin !== "string") return fail("Family name and 4-digit administrator PIN are required.");
   const familyName = body.familyName.trim();
-  if (!familyName || familyName.length > 100 || !/^\\d{4}$/.test(body.adminPin)) return fail("Enter a family name and a 4-digit PIN.");
+  if (!familyName || familyName.length > 100 || !/^\d{4}$/.test(body.adminPin)) return fail("Enter a family name and a 4-digit PIN.");
   const familyId = randomId(), userId = randomId(), personId = randomId();
   const pinHash = await passwordHash(body.adminPin, env.PIN_PEPPER);
   // Legacy email/password columns remain populated for schema compatibility; sign-in uses pin_hash only.
@@ -77,7 +77,7 @@ async function bootstrap(request, env) {
 }
 async function login(request, env) {
   const body = await request.json().catch(() => null);
-  if (!body || typeof body.pin !== "string" || !/^\\d{4}$/.test(body.pin)) return fail("Enter your 4-digit PIN.");
+  if (!body || typeof body.pin !== "string" || !/^\d{4}$/.test(body.pin)) return fail("Enter your 4-digit PIN.");
   const attempts = await env.DB.prepare("SELECT failed_count, locked_until FROM pin_login_attempts WHERE id=1").first();
   if (attempts?.locked_until && Date.parse(attempts.locked_until) > Date.now()) {
     return fail("Too many incorrect attempts. Try again after the temporary lockout.", 429);
@@ -111,7 +111,7 @@ async function api(request, env, url) {
       .bind(user.id).all();
     return json({ user: { id: user.id }, families: rows.results || [] });
   }
-  const match = url.pathname.match(/^\\/api\\/families\\/([0-9a-f-]+)\\/(people|medicines)$/i);
+  const match = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/(people|medicines)$/i);
   if (!match) return fail("Not found.", 404);
   const [, familyId, resource] = match;
   const role = await roleFor(env, user.id, familyId);
