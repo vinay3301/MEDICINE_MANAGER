@@ -1,6 +1,6 @@
 # MEDICINE_MANAGER
 
-A family medicine stock tracker and refill reminder. The administrator maintains records; family members receive read-only information through an Android home-screen widget.
+A family medicine stock tracker and refill reminder. Administrators manage records in the web dashboard or Android app; family members use read-only Android sync and refill-request controls.
 
 ## Product boundaries
 
@@ -53,7 +53,7 @@ The Pages repository is public, so it contains only public application code. Med
 | Six-hour network-constrained background sync and local refill notifications | Implemented (PR #5) |
 | Production Worker deployment and initial administrator/device flow | Deployed and manually smoke-tested; full security and Android-device verification remains |
 
-**Do not rely on reminders as a substitute for checking medicine supply or following the prescription.** The administrator registration, login, family-member creation, medicine creation, purchase-order receipt and device-token provisioning flows have been smoke-tested in the deployed environment. The refill-request feature requires migration 0008 and Worker deployment before it is available in production. The new six-digit Android pairing flow, widget refresh, offline behavior, notification permission and revocation behavior require device-level verification after a fresh APK install.
+**Do not rely on reminders as a substitute for checking medicine supply or following the prescription.** The administrator registration, login, family-member creation, medicine creation, purchase-order receipt and device-token provisioning flows have been smoke-tested in the deployed environment. The refill-request feature requires migration 0008 and Worker deployment before it is available in production. The updated admin/user mode selection, refill-request flow, widget cards, offline behavior, notification permission and revocation behavior require device-level verification after the new signed APK is installed.
 
 ## Validation
 
