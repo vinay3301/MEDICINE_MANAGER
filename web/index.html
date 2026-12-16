@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f7f8fa">
+  <title>Family Medicine Manager</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <div><p class="eyebrow">FAMILY HEALTH ORGANISER</p><h1>Medicine Manager</h1></div>
+      <span id="connection" class="status">Not connected</span>
+    </header>
+    <section id="login-panel" class="panel narrow">
+      <h2>Sign in</h2>
+      <p class="muted">Use your family administrator or viewer account.</p>
+      <form id="login-form">
+        <label>Email<input id="email" type="email" autocomplete="username" required></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
+        <button type="submit">Sign in</button>
+        <p id="login-error" class="error" role="alert"></p>
+      </form>
+    </section>
+    <section id="dashboard" hidden>
+      <div class="welcome"><div><p class="eyebrow">YOUR FAMILY</p><h2 id="family-name">Medicine overview</h2></div><button id="logout" class="secondary">Sign out</button></div>
+      <div id="people" class="people"></div>
+      <div class="section-heading"><h2>Medicine stock</h2><span id="last-sync" class="muted"></span></div>
+      <div id="medicine-list" class="medicine-list"><p class="muted">Sign in to load medicine records.</p></div>
+      <p class="disclaimer">Stock reminders only. Follow the prescription and contact your pharmacist or doctor if a medicine supply is running low. Do not change or stop a prescribed medicine based on this dashboard.</p>
+    </section>
+    <footer>Private family records · Securely synchronised</footer>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
