@@ -3,8 +3,8 @@ import { generatePairingCode, pairingCodeHash } from "./src/index.js";
 
 const pepper = "test-only-pepper";
 const first = generatePairingCode();
-assert.match(first, /^\\d{6}$/);
-for (let i = 0; i < 100; i++) assert.match(generatePairingCode(), /^\\d{6}$/);
+assert.match(first, /^\d{6}$/);
+for (let i = 0; i < 100; i++) assert.match(generatePairingCode(), /^\d{6}$/);
 
 const hash = await pairingCodeHash(first, pepper);
 assert.equal(hash, await pairingCodeHash(first, pepper), "same code and secret must have stable lookup hash");
