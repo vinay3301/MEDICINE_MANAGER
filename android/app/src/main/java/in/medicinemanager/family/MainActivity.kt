@@ -30,7 +30,6 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import family.medicinemanager.sync.MedicineSyncWorker
-import family.medicinemanager.widget.MedicineWidget
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
