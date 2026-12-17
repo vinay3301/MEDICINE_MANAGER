@@ -128,13 +128,13 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         })
         panel.addView(TextView(this).apply {
-            text = "Enter the personal 4-digit PIN set for you by the family administrator. This phone will show only your medicines and history."
+            text = "Enter the personal 6-digit PIN set for you by the family administrator. This phone will show only your medicines and history."
             textSize = 14f; setTextColor(Color.rgb(100, 116, 139)); setPadding(0, dp(8), 0, dp(16))
         })
         codeInput = EditText(this).apply {
-            hint = "•  •  •  •"; textSize = 25f; gravity = Gravity.CENTER
+            hint = "•  •  •  •  •  •"; textSize = 25f; gravity = Gravity.CENTER
             letterSpacing = .25f; inputType = android.text.InputType.TYPE_CLASS_NUMBER
-            filters = arrayOf(android.text.InputFilter.LengthFilter(4))
+            filters = arrayOf(android.text.InputFilter.LengthFilter(6))
             setSingleLine(true); setTextColor(Color.rgb(35, 55, 85))
             background = rounded(Color.rgb(239, 245, 255), 14)
             setPadding(dp(12), dp(13), dp(12), dp(13))
@@ -281,8 +281,8 @@ class MainActivity : Activity() {
 
     private fun pairDevice() {
         val pin = codeInput.text.toString()
-        if (!Regex("^\\d{4}$").matches(pin)) {
-            showStatus("Please enter all 4 digits.", false)
+        if (!Regex("^\\d{6}$").matches(pin)) {
+            showStatus("Please enter all 6 digits.", false)
             return
         }
         connectButton.isEnabled = false
