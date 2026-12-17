@@ -146,38 +146,61 @@ function renderMedicines() {
   renderReminderSummary();
   if (!state.people.length) { root.append(el("p","muted","No family members added yet.")); return; }
   for (const person of state.people) {
-    const card = el("article","person member-card");
-    const heading = el("div","member-heading");
-    heading.append(el("div","",person.display_name),el("span","muted",person.relationship||"Family member"));
     const assigned = state.medicines.filter(m=>m.person_id===person.id);
-    heading.append(el("span","member-count",`${assigned.length} medicine${assigned.length===1?"":"s"}`));
+    const card = el("details","person member-card");
+    const heading = el("summary","member-heading");
+    heading.append(el("div","",person.display_name),el("span","muted",person.relationship||"Family member"),
+      el("span","member-count",`${assigned.length} medicine${assigned.length===1?"":"s"} · ${person.has_pin?"PIN set":"PIN needed"}`));
     card.append(heading);
-    if (!assigned.length) card.append(el("p","muted","No medicines added for this member yet."));
-    for (const item of assigned) {
-      const result = assessMedicine(item), days = result.daysRemaining;
-      const status = result.refillLevel === "unknown" ? "Check schedule" : result.refillLevel === "out" ? "Out of stock" : result.refillLevel === "soon" ? "Refill soon" : "Stock available";
-      const tone = result.refillLevel === "out" ? "urgent" : result.refillLevel === "soon" ? "soon" : result.refillLevel === "ok" ? "good" : "";
-      const medicine = el("div","member-medicine");
-      const details = el("div");
-      details.append(el("h3","",item.name),el("p","muted",item.strength||""));
-      const stock = el("div",`stock ${tone}`);
-      stock.append(el("strong","",`${Number(item.available_tablets)} tablets`),el("small","",days===null?status:`${status} · ${days.toFixed(1)} days left`));
-      if(result.expiryLevel==="expired")stock.append(el("small","urgent","Expired — check with pharmacist before use"));
-      else if(result.expiryLevel==="soon")stock.append(el("small","soon",result.expiryDays===0?"Expires today":`Expires in ${result.expiryDays} day(s)`));
+    const content=el("div","member-medicine-list");
+    const pinButton=el("button","secondary",person.has_pin?"Reset personal PIN":"Set personal PIN");
+    pinButton.type="button";pinButton.addEventListener("click",()=>setMemberPin(person));
+    const tools=el("div","member-tools");tools.append(pinButton);content.append(tools);
+    if(!assigned.length)content.append(el("p","muted","No medicines added for this member yet."));
+    for(const item of assigned){
+      const result=assessMedicine(item),days=result.daysRemaining;
+      const medicine=el("article","member-medicine compact-medicine");
+      const details=el("div","medicine-title");details.append(el("h3","",item.name),el("p","muted",item.strength||""));
+      const stock=el("div",`stock ${result.refillLevel==="out"?"urgent":result.refillLevel==="soon"?"soon":"good"}`);
+      stock.append(el("strong","",`${Number(item.available_tablets)} tablets`),el("small","",days===null?"Check schedule":`${days.toFixed(1)} days left`));
+      let times=[];try{times=JSON.parse(item.dose_schedule_json||"[]")}catch{}
+      const schedule=el("small","muted",times.length?times.join(" · "):"Dose times not set");
       const actions=el("div","medicine-actions");
-      const edit=el("button","secondary","Edit");edit.type="button";edit.addEventListener("click",()=>openMedicineForm(item));
-      const adjust=el("button","secondary","Adjust stock");adjust.type="button";adjust.addEventListener("click",()=>adjustStock(item));
-      const archive=el("button","danger","Archive");archive.type="button";archive.addEventListener("click",()=>archiveMedicine(item));
-      actions.append(edit,adjust,archive);medicine.append(details,stock,actions);card.append(medicine);
+      for(const [label,cls,fn] of [["Edit","secondary",()=>openMedicineForm(item)],["Adjust stock","secondary",()=>adjustStock(item)],["Archive","danger",()=>archiveMedicine(item)]]){
+        const button=el("button",cls,label);button.type="button";button.addEventListener("click",fn);actions.append(button);
+      }
+      medicine.append(details,stock,schedule,actions);
+      if(result.expiryLevel==="expired")medicine.append(el("small","urgent","Expired — check with pharmacist before use"));
+      else if(result.expiryLevel==="soon")medicine.append(el("small","soon",result.expiryDays===0?"Expires today":`Expires in ${result.expiryDays} day(s)`));
+      content.append(medicine);
     }
-    root.append(card);
+    card.append(content);root.append(card);
   }
   $("medicine-list").replaceChildren();
+}
+async function setMemberPin(person){
+  const pin=textField("New personal 4-digit PIN",{type:"password",placeholder:"••••"});
+  const confirm=textField("Confirm personal PIN",{type:"password",placeholder:"••••"});
+  const error=el("p","error");
+  const result=await openModal({title:`${person.has_pin?"Reset":"Set"} PIN · ${person.display_name}`,body:buildModalBody([pin.wrap,confirm.wrap,error]),confirmLabel:"Save PIN",onConfirm:()=>{
+    if(!/^\\d{4}$/.test(pin.input.value)){error.textContent="Enter exactly 4 digits.";return false;}
+    if(pin.input.value!==confirm.input.value){error.textContent="PINs do not match.";return false;}
+    return {pin:pin.input.value};
+  }});
+  if(!result)return;
+  try{await api(`/api/families/${state.familyId}/people/${person.id}/pin`,{method:"POST",body:JSON.stringify(result)});await refreshData();}
+  catch(e){await notify(e.message,{title:"Could not save PIN",danger:true});}
 }
 function fillPeople(selected = "") {
   const select=$("medicine-person"); select.replaceChildren();
   for (const p of state.people) { const option=el("option","",p.display_name); option.value=p.id; option.selected=p.id===selected; select.append(option); }
 }
+function renderDoseTimeFields(count,values=[]){
+  const root=$("dose-time-fields");root.replaceChildren();
+  const n=Math.max(1,Math.min(6,Number(count)||1));
+  for(let i=0;i<n;i++){const label=document.createElement("label");label.textContent=n===1?"Medicine time":`Dose ${i+1} time`;const input=document.createElement("input");input.type="time";input.required=true;input.value=values[i]||"";label.append(input);root.append(label);}
+}
+$("doses-per-day").addEventListener("change",()=>renderDoseTimeFields($("doses-per-day").value));
 function openMedicineForm(item = null) {
   state.editingId=item?.id || null; $("medicine-form").reset(); fillPeople(item?.person_id || state.people[0]?.id || "");
   $("medicine-form-title").textContent=item ? "Edit medicine" : "Add medicine";
@@ -185,6 +208,7 @@ function openMedicineForm(item = null) {
   $("medicine-name").value=item?.name || ""; $("medicine-strength").value=item?.strength || "";
   $("tablets-per-sheet").value=item?.tablets_per_sheet ?? 10; $("tablets-per-dose").value=item?.tablets_per_dose ?? 1;
   $("doses-per-day").value=item?.doses_per_day ?? 1; $("available-tablets").value=item?.available_tablets ?? 0;
+  let schedule=[];try{schedule=JSON.parse(item?.dose_schedule_json||"[]")}catch{} renderDoseTimeFields($("doses-per-day").value,schedule);
   $("refill-days").value=item?.refill_alert_days ?? 2; $("expiry-date").value=item?.expiry_date || "";
   $("instructions").value=item?.instructions || ""; $("medicine-panel").hidden=false;
   $("medicine-name").focus();
@@ -222,7 +246,7 @@ $("person-form").addEventListener("submit", async event => {
   event.preventDefault(); $("person-error").textContent = "";
   try {
     await api(`/api/families/${state.familyId}/people`, { method: "POST", body: JSON.stringify({
-      display_name: $("person-name").value.trim(), relationship: $("person-relationship").value.trim()
+      display_name: $("person-name").value.trim(), relationship: $("person-relationship").value.trim(), pin: $("person-pin").value
     }) });
     $("person-form").reset(); await refreshData();
   } catch (error) { $("person-error").textContent = error.message; }
@@ -238,7 +262,7 @@ $("add-medicine").addEventListener("click",()=>openMedicineForm());
 $("cancel-medicine").addEventListener("click",closeMedicineForm);
 $("medicine-form").addEventListener("submit",async event=>{
   event.preventDefault(); $("medicine-error").textContent="";
-  const payload={person_id:$("medicine-person").value,name:$("medicine-name").value.trim(),strength:$("medicine-strength").value.trim(),tablets_per_sheet:Number($("tablets-per-sheet").value),tablets_per_dose:Number($("tablets-per-dose").value),doses_per_day:Number($("doses-per-day").value),available_tablets:Number($("available-tablets").value),refill_alert_days:Number($("refill-days").value),expiry_date:$("expiry-date").value||null,instructions:$("instructions").value.trim()};
+  const doseTimes=[...$("dose-time-fields").querySelectorAll("input[type=time]")].map(input=>input.value);\n  if(doseTimes.some(v=>!v)||new Set(doseTimes).size!==doseTimes.length){$("medicine-error").textContent="Enter a different time for every daily dose.";return;}\n  const payload={person_id:$("medicine-person").value,name:$("medicine-name").value.trim(),strength:$("medicine-strength").value.trim(),tablets_per_sheet:Number($("tablets-per-sheet").value),tablets_per_dose:Number($("tablets-per-dose").value),doses_per_day:Number($("doses-per-day").value),dose_schedule_json:JSON.stringify(doseTimes),available_tablets:Number($("available-tablets").value),refill_alert_days:Number($("refill-days").value),expiry_date:$("expiry-date").value||null,instructions:$("instructions").value.trim()};
   try{await api(`/api/families/${state.familyId}/medicines${state.editingId?`/${state.editingId}`:""}`,{method:state.editingId?"PUT":"POST",body:JSON.stringify(payload)});closeMedicineForm();await refreshData();}
   catch(error){$("medicine-error").textContent=error.message;}
 });
@@ -382,19 +406,4 @@ async function refreshDevices() {
   }
   if (!(data.devices || []).length) root.append(el("p", "muted", "No widget devices have been provisioned."));
 }
-async function showPairingCode(code, label) {
-  const wrap = document.createElement("div");
-  wrap.style.display = "grid"; wrap.style.gap = "12px";
-  wrap.append(el("p","muted",`Enter this code in Medicine Manager on ${label || "the family phone"} within 10 minutes. It can be used once.`));
-  wrap.append(el("p","pairing-code",code));
-  await openModal({ title: "Pairing code", body: wrap, confirmLabel: "Done", hideCancel: true });
-}
-$("device-form").addEventListener("submit", async event => {
-  event.preventDefault(); $("device-error").textContent = "";
-  const label = $("device-label").value.trim();
-  try {
-    const result = await api(`/api/families/${state.familyId}/devices`, { method: "POST", body: JSON.stringify({ label }) });
-    await showPairingCode(result.pairingCode, label);
-    $("device-form").reset(); await refreshDevices();
-  } catch (error) { $("device-error").textContent = error.message; }
-});
+// Member phones are paired directly with the personal PIN; no six-digit code is generated.\n
