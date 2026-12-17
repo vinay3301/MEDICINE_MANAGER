@@ -34,6 +34,10 @@ class DoseReminderReceiver : BroadcastReceiver() {
         try {
             NotificationManagerCompat.from(context).notify((intent.getStringExtra("medicine_id") + time).hashCode(), notification)
         } catch (_: SecurityException) { }
+        val cached = DeviceStore.get(context, "snapshot")
+        if (!cached.isNullOrBlank()) {
+            runCatching { DoseReminderScheduler.schedule(context, org.json.JSONObject(cached)) }
+        }
     }
 }
 
