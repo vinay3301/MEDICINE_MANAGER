@@ -11,7 +11,7 @@ async function pinLookupHash(pin, pepper) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pepper), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(pin)));
 }
-export function isValidMemberPin(pin) { return typeof pin === "string" && /^\\d{6}$/.test(pin); }
+export function isValidMemberPin(pin) { return typeof pin === "string" && /^\d{6}$/.test(pin); }
 export const PBKDF2_ITERATIONS = 100000;
 export async function passwordHash(value, pepper, salt = crypto.randomUUID(), iterations = PBKDF2_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value + pepper), "PBKDF2", false, ["deriveBits"]);
@@ -160,7 +160,7 @@ async function memberPair(request, env) {
   const body = await request.json().catch(() => null);
   const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
   const label = typeof body?.label === "string" ? body.label.trim() : "Android phone";
-  if (!/^\d{6}$/.test(pin)) return fail("Enter the member's 6-digit personal PIN.");
+  if (!isValidMemberPin(pin)) return fail("Enter the member's 6-digit personal PIN.");
   if (!label || label.length > 80) return fail("Enter a valid device name.");
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const throttleKey = await sha256("member-pin:" + ip + env.PIN_PEPPER);
@@ -246,7 +246,7 @@ async function api(request, env, url) {
     const person = await env.DB.prepare("SELECT id FROM family_people WHERE id=? AND family_id=? AND is_active=1").bind(personId,familyId).first();
     if (!person) return fail("Family member not found.",404);
     if (pin) {
-      if (!/^\d{6}$/.test(pin)) return fail("Enter a 6-digit personal PIN.");
+      if (!isValidMemberPin(pin)) return fail("Enter a 6-digit personal PIN.");
       if (!env.PIN_PEPPER) return fail("Family PIN access is not configured.",503);
       const lookupHash = await pinLookupHash(pin,env.PIN_PEPPER);
       const duplicate = await env.DB.prepare("SELECT id FROM family_people WHERE pin_lookup_hash=? AND id<>? AND is_active=1").bind(lookupHash,personId).first();
