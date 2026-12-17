@@ -4,6 +4,8 @@ ALTER TABLE family_people ADD COLUMN pin_lookup_hash TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_family_people_personal_pin
   ON family_people(pin_lookup_hash) WHERE pin_lookup_hash IS NOT NULL;
 ALTER TABLE read_only_devices ADD COLUMN person_id TEXT REFERENCES family_people(id) ON DELETE CASCADE;
+-- Existing family-wide devices must reconnect using an individual member PIN.
+UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE person_id IS NULL AND revoked_at IS NULL;
 CREATE INDEX IF NOT EXISTS idx_read_only_devices_person ON read_only_devices(person_id,revoked_at);
 CREATE TABLE IF NOT EXISTS medicine_dose_logs (
   id TEXT PRIMARY KEY,
@@ -14,7 +16,7 @@ CREATE TABLE IF NOT EXISTS medicine_dose_logs (
   scheduled_time TEXT NOT NULL,
   tablets_scheduled REAL NOT NULL CHECK (tablets_scheduled > 0),
   tablets_deducted REAL NOT NULL DEFAULT 0 CHECK (tablets_deducted >= 0),
-  status TEXT NOT NULL CHECK (status IN ('auto_recorded','stock_empty')),
+  status TEXT NOT NULL CHECK (status IN ('auto_recorded','partially_recorded','stock_empty')),
   stock_applied INTEGER NOT NULL DEFAULT 0 CHECK (stock_applied IN (0,1)),
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE(medicine_id,scheduled_date,scheduled_time)
