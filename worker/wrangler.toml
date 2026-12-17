@@ -8,6 +8,9 @@ database_name = "medicine-manager-data"
 database_id = "2fa59249-572b-4662-a622-ea60dcf6aa59"
 migrations_dir = "../database/migrations"
 
+[triggers]
+crons = ["* * * * *"]
+
 [vars]
 APP_ORIGIN = "https://vinay3301.github.io"
 SESSION_TTL_HOURS = "168"

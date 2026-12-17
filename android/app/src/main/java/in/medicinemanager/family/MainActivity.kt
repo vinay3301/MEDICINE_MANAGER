@@ -49,6 +49,7 @@ class MainActivity : Activity() {
     private lateinit var connectButton: Button
     private lateinit var syncButton: Button
     private lateinit var disconnectButton: Button
+    private lateinit var historyButton: Button
     private lateinit var familySection: LinearLayout
     private lateinit var rolePanel: LinearLayout
 
@@ -94,11 +95,11 @@ class MainActivity : Activity() {
             setTypeface(null, Typeface.BOLD)
         })
         rolePanel.addView(TextView(this).apply {
-            text = "Administrators manage the family dashboard. Family users can only sync and request refills."
+            text = "Administrators manage the family dashboard. Each family member signs in with their personal PIN to see only their own medicines and history."
             textSize = 13f; setTextColor(Color.rgb(100,116,139)); setPadding(0,dp(5),0,dp(12))
         })
         val adminMode = actionButton("Admin dashboard · 4-digit PIN", Color.rgb(39,103,190), Color.WHITE)
-        val userMode = actionButton("Family user · 6-digit device code", Color.rgb(225,239,255), Color.rgb(33,86,151))
+        val userMode = actionButton("Family member · personal PIN", Color.rgb(225,239,255), Color.rgb(33,86,151))
         rolePanel.addView(adminMode, matchWrap())
         rolePanel.addView(userMode, matchWrap())
         root.addView(rolePanel, matchWrap())
@@ -123,11 +124,11 @@ class MainActivity : Activity() {
         }
         familySection.addView(panel, matchWrap())
         panel.addView(TextView(this).apply {
-            text = "Connect this phone"; textSize = 20f; setTextColor(Color.rgb(30, 55, 86))
+            text = "Connect as family member"; textSize = 20f; setTextColor(Color.rgb(30, 55, 86))
             setTypeface(null, Typeface.BOLD)
         })
         panel.addView(TextView(this).apply {
-            text = "Enter the 6-digit code created by your family administrator. The code works once and expires after 10 minutes."
+            text = "Enter the personal 6-digit PIN set for you by the family administrator. This phone will show only your medicines and history."
             textSize = 14f; setTextColor(Color.rgb(100, 116, 139)); setPadding(0, dp(8), 0, dp(16))
         })
         codeInput = EditText(this).apply {
@@ -151,7 +152,10 @@ class MainActivity : Activity() {
         syncButton = actionButton("↻   Sync now", Color.rgb(225, 239, 255), Color.rgb(33, 86, 151))
         disconnectButton = actionButton("Disconnect this phone", Color.rgb(255, 235, 235), Color.rgb(170, 54, 54))
         actions.addView(syncButton, matchWrap())
+        historyButton = actionButton("Medicine history", Color.rgb(235, 242, 252), Color.rgb(33, 86, 151))
+        actions.addView(historyButton, matchWrap())
         actions.addView(disconnectButton, matchWrap())
+        historyButton.setOnClickListener { loadMedicineHistory() }
         syncButton.setOnClickListener {
             if (DeviceStore.get(this, "device_token") == null) {
                 showStatus("Connect this phone first.", false)
@@ -169,7 +173,7 @@ class MainActivity : Activity() {
             CoroutineScope(Dispatchers.Main).launch { MedicineWidget.updateAll(this@MainActivity) }
         }
         familySection.addView(TextView(this).apply {
-            text = "FAMILY USER MODE · READ-ONLY"
+            text = "FAMILY MEMBER MODE · READ-ONLY"
             textSize = 11f; letterSpacing = .1f; setTypeface(null, Typeface.BOLD)
             setTextColor(Color.rgb(37, 99, 160)); setPadding(dp(4), dp(22), 0, dp(5))
         })
@@ -241,9 +245,43 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun loadMedicineHistory() {
+        val token = DeviceStore.get(this, "device_token") ?: return
+        CoroutineScope(Dispatchers.Main).launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val connection = (URL("$API_BASE/api/device/history").openConnection() as HttpURLConnection).apply {
+                        requestMethod = "GET"; connectTimeout = 15000; readTimeout = 20000
+                        setRequestProperty("Authorization", "Bearer $token")
+                        setRequestProperty("Accept", "application/json")
+                    }
+                    val code = connection.responseCode
+                    val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                    val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    connection.disconnect()
+                    val json = JSONObject(body)
+                    if (code !in 200..299) throw IllegalStateException(json.optString("error","Could not load history."))
+                    val rows = json.optJSONArray("history")
+                    if (rows == null || rows.length() == 0) "No scheduled doses have been recorded yet."
+                    else (0 until rows.length()).joinToString("\\n") { i ->
+                        val row = rows.getJSONObject(i)
+                        "${row.optString("scheduled_date")} ${row.optString("scheduled_time")} · ${row.optString("medicine_name")} · ${row.optString("tablets_deducted")} tablet(s) deducted · ${row.optString("status").replace('_',' ')}"
+                    }
+                }
+            }
+            result.onSuccess { message ->
+                AlertDialog.Builder(this@MainActivity).setTitle("Your medicine history")
+                    .setMessage(message).setPositiveButton("OK", null).show()
+            }.onFailure { error ->
+                AlertDialog.Builder(this@MainActivity).setTitle("History unavailable")
+                    .setMessage(error.message ?: "Please sync and try again.").setPositiveButton("OK",null).show()
+            }
+        }
+    }
+
     private fun pairDevice() {
-        val code = codeInput.text.toString()
-        if (!Regex("^\\d{6}$").matches(code)) {
+        val pin = codeInput.text.toString()
+        if (!Regex("^\\d{6}$").matches(pin)) {
             showStatus("Please enter all 6 digits.", false)
             return
         }
@@ -258,23 +296,24 @@ class MainActivity : Activity() {
                         setRequestProperty("Content-Type", "application/json")
                         setRequestProperty("Accept", "application/json")
                     }
-                    connection.outputStream.use { it.write(JSONObject().put("code", code).toString().toByteArray()) }
+                    connection.outputStream.use { it.write(JSONObject().put("pin", pin).put("label", "Android phone").toString().toByteArray()) }
                     val responseCode = connection.responseCode
                     val stream = if (responseCode in 200..299) connection.inputStream else connection.errorStream
                     val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
                     connection.disconnect()
                     val json = JSONObject(body)
                     if (responseCode !in 200..299) throw IllegalStateException(json.optString("error", "Could not connect."))
-                    json.getString("token")
+                    json.getString("token") to json.optJSONObject("person")?.optString("display_name").orEmpty()
                 }
             }
             connectButton.isEnabled = true
-            result.onSuccess { token ->
+            result.onSuccess { (token, memberName) ->
                 DeviceStore.put(this@MainActivity, "device_token", token)
+                DeviceStore.put(this@MainActivity, "member_name", memberName)
                 codeInput.setText("")
                 refreshStatus()
                 scheduleSync()
-                showStatus("Connected securely! Your family widget is syncing now.", true)
+                showStatus("Connected securely as " + memberName.ifBlank { "family member" } + ". Your personal widget is syncing now.", true)
                 hideKeyboard()
             }.onFailure { showStatus(it.message ?: "Connection failed. Check the code and try again.", false) }
         }
@@ -332,12 +371,13 @@ class MainActivity : Activity() {
             val last = DeviceStore.get(this, "last_sync")
             val outcome = DeviceStore.get(this, "sync_status") ?: "Sync queued"
             "$outcome\nLast successful sync: ${last ?: "Not yet synced"}"
-        } else "Not connected yet. Ask the administrator to create a pairing code."
+        } else "Not connected yet. Enter the personal PIN provided by your administrator."
         connectButton.text = if (connected) "This phone is connected" else "Connect family widget"
         connectButton.isEnabled = !connected
         codeInput.isEnabled = !connected
         syncButton.isEnabled = connected
         disconnectButton.isEnabled = connected
+        historyButton.isEnabled = connected
     }
 
     private fun showStatus(message: String, success: Boolean) {

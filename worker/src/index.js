@@ -11,16 +11,7 @@ async function pinLookupHash(pin, pepper) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pepper), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(pin)));
 }
-export async function pairingCodeHash(code, pepper) {
-  return pinLookupHash("device-pair:" + code, pepper);
-}
-export function generatePairingCode() {
-  const range = 0x100000000;
-  const limit = range - (range % 1000000);
-  const value = new Uint32Array(1);
-  do { crypto.getRandomValues(value); } while (value[0] >= limit);
-  return String(value[0] % 1000000).padStart(6, "0");
-}
+export function isValidMemberPin(pin) { return typeof pin === "string" && /^\d{6}$/.test(pin); }
 export const PBKDF2_ITERATIONS = 100000;
 export async function passwordHash(value, pepper, salt = crypto.randomUUID(), iterations = PBKDF2_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value + pepper), "PBKDF2", false, ["deriveBits"]);
@@ -141,65 +132,86 @@ function validNumber(value, min, max) {
   const n = Number(value);
   return Number.isFinite(n) && n >= min && n <= max ? n : null;
 }
+export function validDoseSchedule(dosesPerDay, schedule) {
+  const count = Number(dosesPerDay);
+  if (!Number.isInteger(count) || count < 1 || count > 6 || !Array.isArray(schedule) || schedule.length !== count) return false;
+  return schedule.every((time) => typeof time === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(time)) && new Set(schedule).size === schedule.length;
+}
 function validateMedicine(body) {
   if (!body || typeof body.name !== "string" || !body.name.trim() || body.name.trim().length > 160) return "Medicine name is required (maximum 160 characters).";
   if (body.strength != null && String(body.strength).length > 80) return "Strength is too long.";
   for (const [key, label, min, max] of [
     ["tablets_per_sheet","Tablets per sheet",0.01,10000],
     ["tablets_per_dose","Tablets per dose",0.01,1000],
-    ["doses_per_day","Doses per day",0.01,24],
+    ["doses_per_day","Doses per day",1,6],
     ["refill_alert_days","Refill alert days",0,90]
-  ]) if (validNumber(body[key], min, max) === null) return `${label} is invalid.`;
+  ]) if (validNumber(body[key], min, max) === null) return label + " is invalid.";
+  if (!Number.isInteger(Number(body.doses_per_day))) return "Doses per day must be a whole number.";
+  let schedule = [];
+  try { schedule = JSON.parse(body.dose_schedule_json || "[]"); } catch { return "Medicine times are invalid."; }
+  if (!validDoseSchedule(body.doses_per_day, schedule)) return "Enter one distinct medicine time for each daily dose.";
   if (body.available_tablets !== undefined && validNumber(body.available_tablets, 0, 1000000) === null) return "Available tablets must be zero or more.";
   if (body.expiry_date && !/^\d{4}-\d{2}-\d{2}$/.test(body.expiry_date)) return "Expiry date must be a valid date.";
   if (body.instructions != null && String(body.instructions).length > 1000) return "Instructions are too long.";
-  if (body.dose_schedule_json != null && (typeof body.dose_schedule_json !== "string" || body.dose_schedule_json.length > 2000)) return "Schedule is invalid.";
   return null;
 }
-async function devicePair(request, env) {
-  if (!env.PIN_PEPPER) return fail("Device pairing is not configured.", 503);
+async function memberPair(request, env) {
+  if (!env.PIN_PEPPER) return fail("Family PIN access is not configured.", 503);
   const body = await request.json().catch(() => null);
-  const code = typeof body?.code === "string" ? body.code.trim() : "";
-  if (!/^\d{6}$/.test(code)) return fail("Enter the 6-digit pairing code.");
+  const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
+  const label = typeof body?.label === "string" ? body.label.trim() : "Android phone";
+  if (!isValidMemberPin(pin)) return fail("Enter the member's 6-digit personal PIN.");
+  if (!label || label.length > 80) return fail("Enter a valid device name.");
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
-  const throttleKey = await sha256("device-pair:" + ip + env.PIN_PEPPER);
+  const throttleKey = await sha256("member-pin:" + ip + env.PIN_PEPPER);
   const attempts = await env.DB.prepare("SELECT failed_count,locked_until FROM device_pairing_throttles WHERE throttle_key=?").bind(throttleKey).first();
-  if (attempts?.locked_until && Date.parse(attempts.locked_until) > Date.now()) return fail("Too many pairing attempts. Try again after 15 minutes.", 429);
-  const codeHash = await pairingCodeHash(code, env.PIN_PEPPER);
-  const device = await env.DB.prepare("SELECT id FROM read_only_devices WHERE pairing_code_hash=? AND pairing_expires_at>datetime('now') AND revoked_at IS NULL AND paired_at IS NULL").bind(codeHash).first();
-  if (!device) {
+  if (attempts?.locked_until && Date.parse(attempts.locked_until) > Date.now()) return fail("Too many incorrect attempts. Try again after 15 minutes.", 429);
+  const lookupHash = await pinLookupHash(pin, env.PIN_PEPPER);
+  const matches = await env.DB.prepare("SELECT id,family_id,display_name,pin_hash FROM family_people WHERE pin_lookup_hash=? AND is_active=1").bind(lookupHash).all();
+  const person = (matches.results || []).length === 1 ? matches.results[0] : null;
+  const valid = person && await verifyPin(pin, person.pin_hash, env.PIN_PEPPER);
+  if (!valid) {
     const failures = Number(attempts?.failed_count || 0) + 1;
     const locked = failures >= 5 ? new Date(Date.now() + 900000).toISOString() : null;
     await env.DB.prepare("INSERT INTO device_pairing_throttles(throttle_key,failed_count,locked_until,updated_at) VALUES(?,?,?,?) ON CONFLICT(throttle_key) DO UPDATE SET failed_count=excluded.failed_count,locked_until=excluded.locked_until,updated_at=excluded.updated_at")
       .bind(throttleKey, failures, locked, new Date().toISOString()).run();
-    return fail("Pairing code is invalid, expired or already used.", 401);
+    return fail(locked ? "Too many incorrect attempts. Sign-in is locked for 15 minutes." : "Incorrect personal PIN.", 401);
   }
-  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
-  const updated = await env.DB.prepare("UPDATE read_only_devices SET token_hash=?,pairing_code_hash=NULL,pairing_expires_at=NULL,paired_at=CURRENT_TIMESTAMP WHERE id=? AND pairing_code_hash=? AND pairing_expires_at>datetime('now') AND revoked_at IS NULL AND paired_at IS NULL")
-    .bind(await sha256(token), device.id, codeHash).run();
-  if (!updated.meta?.changes) return fail("Pairing code has already been used or expired.", 409);
   await env.DB.prepare("DELETE FROM device_pairing_throttles WHERE throttle_key=?").bind(throttleKey).run();
-  return json({ token, paired: true });
+  const token = hex(crypto.getRandomValues(new Uint8Array(32)));
+  const id = randomId();
+  await env.DB.prepare("INSERT INTO read_only_devices(id,family_id,person_id,label,token_hash,paired_at) VALUES(?,?,?,?,?,CURRENT_TIMESTAMP)")
+    .bind(id, person.family_id, person.id, label, await sha256(token)).run();
+  return json({ token, paired: true, person: { id: person.id, display_name: person.display_name } }, 201);
 }
 async function deviceSnapshot(request, env) {
   const token = extractBearerToken(request);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return fail("Device authorisation required.", 401);
-  const device = await env.DB.prepare("SELECT id,family_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
-  if (!device) return fail("This device access has been revoked or is invalid.", 401);
+  const device = await env.DB.prepare("SELECT id,family_id,person_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
+  if (!device || !device.person_id) return fail("This device access has been revoked or is invalid.", 401);
   await env.DB.prepare("UPDATE read_only_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE id=?").bind(device.id).run();
-  const rows = await env.DB.prepare("SELECT m.id,m.person_id,p.display_name AS person_name,m.name,m.strength,m.tablets_per_dose,m.doses_per_day,m.available_tablets,m.refill_alert_days,m.expiry_date FROM medicines m JOIN family_people p ON p.id=m.person_id AND p.family_id=m.family_id WHERE m.family_id=? AND m.is_active=1 AND p.is_active=1 ORDER BY CASE WHEN m.available_tablets<=0 OR (m.expiry_date IS NOT NULL AND m.expiry_date<date('now')) OR (m.available_tablets/(m.tablets_per_dose*m.doses_per_day))<=m.refill_alert_days THEN 0 ELSE 1 END,p.display_name,m.name").bind(device.family_id).all();
-  const people = await env.DB.prepare("SELECT display_name FROM family_people WHERE family_id=? AND is_active=1 ORDER BY display_name").bind(device.family_id).all();
+  const rows = await env.DB.prepare("SELECT m.id,m.person_id,p.display_name AS person_name,m.name,m.strength,m.tablets_per_dose,m.doses_per_day,m.dose_schedule_json,m.available_tablets,m.refill_alert_days,m.expiry_date FROM medicines m JOIN family_people p ON p.id=m.person_id AND p.family_id=m.family_id WHERE m.family_id=? AND m.person_id=? AND m.is_active=1 AND p.is_active=1 ORDER BY CASE WHEN m.available_tablets<=0 OR (m.expiry_date IS NOT NULL AND m.expiry_date<date('now')) OR (m.available_tablets/(m.tablets_per_dose*m.doses_per_day))<=m.refill_alert_days THEN 0 ELSE 1 END,p.display_name,m.name").bind(device.family_id,device.person_id).all();
+  const people = await env.DB.prepare("SELECT id,display_name FROM family_people WHERE id=? AND family_id=? AND is_active=1").bind(device.person_id,device.family_id).all();
   return json({ family_id: device.family_id, medicines: rows.results || [], people: people.results || [], synced_at: new Date().toISOString() });
+}
+async function deviceHistory(request, env) {
+  const token = extractBearerToken(request);
+  if (!token || !/^[a-f0-9]{64}$/.test(token)) return fail("Device authorisation required.", 401);
+  const device = await env.DB.prepare("SELECT id,family_id,person_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
+  if (!device || !device.person_id) return fail("This device is not linked to a family member.", 401);
+  const rows = await env.DB.prepare("SELECT l.id,l.medicine_id,m.name AS medicine_name,l.scheduled_date,l.scheduled_time,l.tablets_scheduled,l.tablets_deducted,l.status,l.created_at FROM medicine_dose_logs l JOIN medicines m ON m.id=l.medicine_id WHERE l.family_id=? AND l.person_id=? ORDER BY l.scheduled_date DESC,l.scheduled_time DESC LIMIT 100")
+    .bind(device.family_id,device.person_id).all();
+  return json({ history: rows.results || [] });
 }
 async function deviceRefillRequest(request, env) {
   const token = extractBearerToken(request);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return fail("Device authorisation required.", 401);
-  const device = await env.DB.prepare("SELECT id,family_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
-  if (!device) return fail("This device access has been revoked or is invalid.", 401);
+  const device = await env.DB.prepare("SELECT id,family_id,person_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
+  if (!device || !device.person_id) return fail("This device access has been revoked or is invalid.", 401);
   const body = await request.json().catch(() => null);
   const medicineId = typeof body?.medicine_id === "string" ? body.medicine_id : "";
   if (!medicineId || medicineId.length > 80) return fail("Choose a valid medicine.");
-  const medicine = await env.DB.prepare("SELECT id,person_id FROM medicines WHERE id=? AND family_id=? AND is_active=1").bind(medicineId,device.family_id).first();
+  const medicine = await env.DB.prepare("SELECT id,person_id FROM medicines WHERE id=? AND family_id=? AND person_id=? AND is_active=1").bind(medicineId,device.family_id,device.person_id).first();
   if (!medicine) return fail("Medicine not found in this family.",404);
   const id = randomId();
   const inserted = await env.DB.prepare("INSERT OR IGNORE INTO medicine_refill_requests(id,family_id,person_id,medicine_id,device_id) VALUES(?,?,?,?,?)")
@@ -222,26 +234,40 @@ async function api(request, env, url) {
     const rows = await env.DB.prepare("SELECT f.id,f.name,a.role FROM family_user_access a JOIN families f ON f.id=a.family_id WHERE a.user_id=?").bind(user.id).all();
     return json({ user: { id: user.id }, families: rows.results || [] });
   }
+  const personEditMatch = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/people\/([0-9a-f-]+)$/i);
+  if (personEditMatch && request.method === "PUT") {
+    const [, familyId, personId] = personEditMatch;
+    if (await roleFor(env,user.id,familyId) !== "admin") return fail("Administrator access required.",403);
+    const body = await request.json().catch(() => null);
+    const displayName = typeof body?.display_name === "string" ? body.display_name.trim() : "";
+    const relationship = typeof body?.relationship === "string" ? body.relationship.trim() : "";
+    const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
+    if (!displayName || displayName.length > 100 || relationship.length > 60) return fail("Enter a valid member name and relationship.");
+    const person = await env.DB.prepare("SELECT id FROM family_people WHERE id=? AND family_id=? AND is_active=1").bind(personId,familyId).first();
+    if (!person) return fail("Family member not found.",404);
+    if (pin) {
+      if (!isValidMemberPin(pin)) return fail("Enter a 6-digit personal PIN.");
+      if (!env.PIN_PEPPER) return fail("Family PIN access is not configured.",503);
+      const lookupHash = await pinLookupHash(pin,env.PIN_PEPPER);
+      const duplicate = await env.DB.prepare("SELECT id FROM family_people WHERE pin_lookup_hash=? AND id<>? AND is_active=1").bind(lookupHash,personId).first();
+      if (duplicate) return fail("That PIN is already used by another family member.",409);
+      await env.DB.batch([
+        env.DB.prepare("UPDATE family_people SET display_name=?,relationship=?,pin_hash=?,pin_lookup_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=?").bind(displayName,relationship || null,await passwordHash(pin,env.PIN_PEPPER),lookupHash,personId,familyId),
+        env.DB.prepare("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE person_id=? AND revoked_at IS NULL").bind(personId)
+      ]);
+    } else {
+      await env.DB.prepare("UPDATE family_people SET display_name=?,relationship=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=?").bind(displayName,relationship || null,personId,familyId).run();
+    }
+    return json({success:true});
+  }
   const deviceMatch = url.pathname.match(new RegExp("^/api/families/([0-9a-f-]+)/devices(?:/([0-9a-f-]+)/revoke)?$", "i"));
   if (deviceMatch) {
     const [, familyId, deviceId] = deviceMatch;
     const role = await roleFor(env, user.id, familyId);
     if (role !== "admin") return fail("Administrator access required.", 403);
     if (request.method === "GET" && !deviceId) {
-      const rows = await env.DB.prepare("SELECT id,label,created_at,last_seen_at,revoked_at,paired_at,CASE WHEN paired_at IS NULL AND pairing_expires_at>datetime('now') THEN 1 ELSE 0 END AS pairing_pending FROM read_only_devices WHERE family_id=? ORDER BY created_at DESC").bind(familyId).all();
+      const rows = await env.DB.prepare("SELECT d.id,d.label,d.person_id,p.display_name AS person_name,d.created_at,d.last_seen_at,d.revoked_at,d.paired_at FROM read_only_devices d LEFT JOIN family_people p ON p.id=d.person_id WHERE d.family_id=? ORDER BY d.created_at DESC").bind(familyId).all();
       return json({ devices: rows.results || [] });
-    }
-    if (request.method === "POST" && !deviceId) {
-      const body = await request.json().catch(() => null);
-      const label = typeof body?.label === "string" ? body.label.trim() : "";
-      if (!label || label.length > 80) return fail("Enter a device label (maximum 80 characters).");
-      const id = randomId();
-      const pairingCode = generatePairingCode();
-      const placeholderHash = await sha256(randomId());
-      const codeHash = await pairingCodeHash(pairingCode, env.PIN_PEPPER);
-      await env.DB.prepare("INSERT INTO read_only_devices(id,family_id,label,token_hash,pairing_code_hash,pairing_expires_at) VALUES(?,?,?,?,?,datetime('now','+10 minutes'))")
-        .bind(id,familyId,label,placeholderHash,codeHash).run();
-      return json({ id, label, pairingCode, expiresInSeconds: 600, created_at: new Date().toISOString() }, 201);
     }
     if (request.method === "POST" && deviceId) {
       const result = await env.DB.prepare("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=? AND revoked_at IS NULL").bind(deviceId,familyId).run();
@@ -327,16 +353,17 @@ async function api(request, env, url) {
   if (!role) return fail("Family not found.", 404);
   if (request.method !== "GET" && role !== "admin") return fail("Viewer access is read-only.", 403);
   if (resource === "people" && request.method === "GET") {
-    const rows = await env.DB.prepare("SELECT id,display_name,relationship,is_active FROM family_people WHERE family_id=? AND is_active=1 ORDER BY display_name").bind(familyId).all();
+    const rows = await env.DB.prepare("SELECT id,display_name,relationship,is_active,CASE WHEN pin_hash IS NULL THEN 0 ELSE 1 END AS has_pin FROM family_people WHERE family_id=? AND is_active=1 ORDER BY display_name").bind(familyId).all();
     return json({ people: rows.results || [] });
   }
   if (resource === "people" && request.method === "POST") {
     const body = await request.json().catch(() => null);
     const displayName = typeof body?.display_name === "string" ? body.display_name.trim() : "";
     const relationship = typeof body?.relationship === "string" ? body.relationship.trim() : "";
-    if (!displayName || displayName.length > 100 || relationship.length > 60) return fail("Enter a family member name (maximum 100 characters) and a relationship (maximum 60 characters).");
+    if (!displayName || displayName.length > 100 || relationship.length > 60) return fail("Enter a family member name and relationship.");
     const id = randomId();
-    await env.DB.prepare("INSERT INTO family_people(id,family_id,display_name,relationship) VALUES(?,?,?,?)").bind(id,familyId,displayName,relationship || null).run();
+    await env.DB.prepare("INSERT INTO family_people(id,family_id,display_name,relationship) VALUES(?,?,?,?)")
+      .bind(id,familyId,displayName,relationship || null).run();
     return json({ success: true, id }, 201);
   }
   if (resource !== "medicines") return fail("Not found.", 404);
@@ -389,7 +416,46 @@ async function api(request, env, url) {
   }
   return fail("Method not allowed.",405);
 }
+
+async function processDueDoses(env, now = new Date()) {
+  const rows = await env.DB.prepare("SELECT m.id,m.family_id,m.person_id,m.name,m.tablets_per_dose,m.dose_schedule_json,f.timezone,(SELECT user_id FROM family_user_access WHERE family_id=m.family_id AND role='admin' LIMIT 1) AS admin_id FROM medicines m JOIN families f ON f.id=m.family_id JOIN family_people p ON p.id=m.person_id AND p.is_active=1 WHERE m.is_active=1").all();
+  let processed = 0;
+  for (const medicine of rows.results || []) {
+    let schedule;
+    try { schedule = JSON.parse(medicine.dose_schedule_json || "[]"); } catch { continue; }
+    if (!Array.isArray(schedule) || !medicine.admin_id) continue;
+    const timezone = medicine.timezone || "Asia/Kolkata";
+    let parts;
+    try { parts = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).formatToParts(now); } catch { continue; }
+    const value = Object.fromEntries(parts.map(part => [part.type,part.value]));
+    const date = value.year + "-" + value.month + "-" + value.day;
+    const currentTime = value.hour + ":" + value.minute;
+    for (const time of schedule) {
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || time > currentTime) continue;
+      const exists = await env.DB.prepare("SELECT id FROM medicine_dose_logs WHERE medicine_id=? AND scheduled_date=? AND scheduled_time=?").bind(medicine.id,date,time).first();
+      if (exists) continue;
+      const current = await env.DB.prepare("SELECT available_tablets FROM medicines WHERE id=? AND is_active=1").bind(medicine.id).first();
+      if (!current) continue;
+      const dose = Number(medicine.tablets_per_dose);
+      const deducted = Math.min(Number(current.available_tablets),dose);
+      const logId = randomId();
+      const status = deducted >= dose ? "auto_recorded" : deducted > 0 ? "partially_recorded" : "stock_empty";
+      await env.DB.batch([
+        env.DB.prepare("INSERT OR IGNORE INTO medicine_dose_logs(id,family_id,person_id,medicine_id,scheduled_date,scheduled_time,tablets_scheduled,tablets_deducted,status) VALUES(?,?,?,?,?,?,?,?,?)")
+          .bind(logId,medicine.family_id,medicine.person_id,medicine.id,date,time,dose,deducted,status),
+        env.DB.prepare("UPDATE medicines SET available_tablets=MAX(0,available_tablets-(SELECT tablets_deducted FROM medicine_dose_logs WHERE id=?)),updated_at=CURRENT_TIMESTAMP WHERE id=? AND EXISTS(SELECT 1 FROM medicine_dose_logs WHERE id=? AND stock_applied=0)")
+          .bind(logId,medicine.id,logId),
+        env.DB.prepare("INSERT OR IGNORE INTO stock_movements(id,family_id,medicine_id,dose_log_id,movement_type,tablets_delta,note,created_by) SELECT ?,?,?,?,'consumption',-tablets_deducted,'Automatically recorded scheduled dose',? FROM medicine_dose_logs WHERE id=? AND tablets_deducted>0 AND stock_applied=0")
+          .bind(randomId(),medicine.family_id,medicine.id,logId,medicine.admin_id,logId),
+        env.DB.prepare("UPDATE medicine_dose_logs SET stock_applied=1 WHERE id=? AND stock_applied=0").bind(logId)
+      ]);
+      processed++;
+    }
+  }
+  return processed;
+}
 export default {
+  async scheduled(_event, env) { await processDueDoses(env); },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "OPTIONS") return withCors(new Response(null,{status:204}),request,env);
@@ -399,8 +465,9 @@ export default {
       else if (url.pathname === "/api/setup" && request.method === "POST") response = await bootstrap(request,env);
       else if (url.pathname === "/api/register" && request.method === "POST") response = await register(request,env);
       else if (url.pathname === "/api/login" && request.method === "POST") response = await login(request,env);
-      else if (url.pathname === "/api/device/pair" && request.method === "POST") response = await devicePair(request,env);
+      else if (url.pathname === "/api/device/pair" && request.method === "POST") response = await memberPair(request,env);
       else if (url.pathname === "/api/device/snapshot" && request.method === "GET") response = await deviceSnapshot(request,env);
+      else if (url.pathname === "/api/device/history" && request.method === "GET") response = await deviceHistory(request,env);
       else if (url.pathname === "/api/device/refill-requests" && request.method === "POST") response = await deviceRefillRequest(request,env);
       else if (url.pathname.startsWith("/api/")) response = await api(request,env,url);
       else response = fail("Not found.",404);
