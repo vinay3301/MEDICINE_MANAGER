@@ -5,6 +5,8 @@ The Android app has two clearly separated modes:
 - **Admin:** opens the administrator dashboard inside the app. Sign in with the family's existing unique 4-digit administrator PIN to manage family members, medicines, stock, purchases and refill requests.
 - **Family user:** uses a 6-digit one-time pairing code created by the administrator. After pairing, the app shows read-only sync controls only; it cannot edit medicine or family records.
 
+Choosing either mode replaces the role-selection screen with a focused screen for that mode (Admin opens its own screen; Family user shows only the pairing/sync controls), with a "Back to role selection" link to switch. A phone that is already paired opens straight into the Family user screen, skipping the chooser.
+
 ## Connect a family phone
 
 1. Install the latest signed Android APK.
@@ -19,7 +21,7 @@ Pairing codes are generated with cryptographically secure randomness, stored onl
 
 ## Refill requests
 
-Each medicine card in the home-screen widget shows the medicine name, remaining tablets and estimated days remaining. Medicines needing attention are highlighted. Tapping **Buy now** opens the app and asks the family user to confirm sending a refill request for that medicine. The request includes the linked family member and medicine; it does not ask for a quantity, place an order, or change stock.
+Each medicine card in the home-screen widget shows which family member it belongs to, the tablets remaining and the estimated days left, calculated from the prescribed dose and frequency. A status chip marks the card **OK**, **REFILL SOON**, **OUT OF STOCK** or **EXPIRED**, with the card background colored to match (white/green, amber within the medicine's refill-alert window — 2 days by default — or red once it is out of stock or past its expiry date). The **Request refill** button only appears on a card once it reaches that warning window or is out of stock/expired, so cards with healthy stock stay uncluttered. Tapping it opens the app and asks the family user to confirm sending a refill request for that medicine. The request includes the linked family member and medicine; it does not ask for a quantity, place an order, or change stock.
 
 The administrator dashboard displays incoming requests grouped with the family context. The administrator can mark a request **Ordered** after arranging the order, or **Dismiss** it. Only one pending request for the same medicine is allowed across the family’s paired devices. Only the administrator can view and process requests.
 

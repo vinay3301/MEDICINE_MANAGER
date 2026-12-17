@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     private lateinit var syncButton: Button
     private lateinit var disconnectButton: Button
     private lateinit var familySection: LinearLayout
+    private lateinit var rolePanel: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -84,7 +85,7 @@ class MainActivity : Activity() {
             text = "Your family’s medicine stock, at a glance."
             textSize = 15f; setTextColor(Color.rgb(93, 110, 133)); setPadding(0, 0, 0, dp(20))
         })
-        val rolePanel = LinearLayout(this).apply {
+        rolePanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(12))
             background = rounded(Color.WHITE, 18)
         }
@@ -104,8 +105,17 @@ class MainActivity : Activity() {
         adminMode.setOnClickListener { startActivity(Intent(this, AdminDashboardActivity::class.java)) }
 
         familySection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        familySection.visibility = if (DeviceStore.get(this, "device_token") != null) View.VISIBLE else View.GONE
-        userMode.setOnClickListener { familySection.visibility = View.VISIBLE }
+        val alreadyConnected = DeviceStore.get(this, "device_token") != null
+        rolePanel.visibility = if (alreadyConnected) View.GONE else View.VISIBLE
+        familySection.visibility = if (alreadyConnected) View.VISIBLE else View.GONE
+        userMode.setOnClickListener { showFamilyScreen() }
+
+        familySection.addView(TextView(this).apply {
+            text = "‹  Back to role selection"
+            textSize = 14f; setTextColor(Color.rgb(37, 99, 160))
+            setPadding(dp(2), 0, dp(2), dp(14))
+            setOnClickListener { showRoleChooser() }
+        })
 
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(20), dp(18), dp(18))
@@ -341,6 +351,16 @@ class MainActivity : Activity() {
         val periodic = PeriodicWorkRequestBuilder<MedicineSyncWorker>(6, TimeUnit.HOURS).setConstraints(constraints).addTag("medicine-manager-sync").build()
         WorkManager.getInstance(this).enqueue(once)
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("medicine-manager-periodic-sync", ExistingPeriodicWorkPolicy.UPDATE, periodic)
+    }
+
+    private fun showFamilyScreen() {
+        rolePanel.visibility = View.GONE
+        familySection.visibility = View.VISIBLE
+    }
+
+    private fun showRoleChooser() {
+        familySection.visibility = View.GONE
+        rolePanel.visibility = View.VISIBLE
     }
 
     private fun hideKeyboard() {
