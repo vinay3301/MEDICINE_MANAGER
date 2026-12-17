@@ -178,7 +178,7 @@ function renderMedicines() {
   }
   $("medicine-list").replaceChildren();
 }
-async function setMemberPin(person){
+async async function setMemberPin(person){
   const pin=textField("New personal 4-digit PIN",{type:"password",placeholder:"••••"});
   const confirm=textField("Confirm personal PIN",{type:"password",placeholder:"••••"});
   const error=el("p","error");
@@ -262,7 +262,9 @@ $("add-medicine").addEventListener("click",()=>openMedicineForm());
 $("cancel-medicine").addEventListener("click",closeMedicineForm);
 $("medicine-form").addEventListener("submit",async event=>{
   event.preventDefault(); $("medicine-error").textContent="";
-  const doseTimes=[...$("dose-time-fields").querySelectorAll("input[type=time]")].map(input=>input.value);\n  if(doseTimes.some(v=>!v)||new Set(doseTimes).size!==doseTimes.length){$("medicine-error").textContent="Enter a different time for every daily dose.";return;}\n  const payload={person_id:$("medicine-person").value,name:$("medicine-name").value.trim(),strength:$("medicine-strength").value.trim(),tablets_per_sheet:Number($("tablets-per-sheet").value),tablets_per_dose:Number($("tablets-per-dose").value),doses_per_day:Number($("doses-per-day").value),dose_schedule_json:JSON.stringify(doseTimes),available_tablets:Number($("available-tablets").value),refill_alert_days:Number($("refill-days").value),expiry_date:$("expiry-date").value||null,instructions:$("instructions").value.trim()};
+  const doseTimes=[...$("dose-time-fields").querySelectorAll("input[type=time]")].map(input=>input.value);
+  if(doseTimes.some(v=>!v)||new Set(doseTimes).size!==doseTimes.length){$("medicine-error").textContent="Enter a different time for every daily dose.";return;}
+  const payload={person_id:$("medicine-person").value,name:$("medicine-name").value.trim(),strength:$("medicine-strength").value.trim(),tablets_per_sheet:Number($("tablets-per-sheet").value),tablets_per_dose:Number($("tablets-per-dose").value),doses_per_day:Number($("doses-per-day").value),dose_schedule_json:JSON.stringify(doseTimes),available_tablets:Number($("available-tablets").value),refill_alert_days:Number($("refill-days").value),expiry_date:$("expiry-date").value||null,instructions:$("instructions").value.trim()};
   try{await api(`/api/families/${state.familyId}/medicines${state.editingId?`/${state.editingId}`:""}`,{method:state.editingId?"PUT":"POST",body:JSON.stringify(payload)});closeMedicineForm();await refreshData();}
   catch(error){$("medicine-error").textContent=error.message;}
 });
@@ -386,7 +388,7 @@ async function refreshDevices() {
   for (const device of data.devices || []) {
     const row = el("article", "purchase");
     const details = el("div");
-    details.append(el("strong", "", device.label));
+    details.append(el("strong", "", device.person_name ? `${device.person_name} · ${device.label}` : device.label));
     details.append(el("p", "muted", `Created ${new Date(device.created_at + "Z").toLocaleDateString()} · Last sync: ${device.last_seen_at ? new Date(device.last_seen_at + "Z").toLocaleString() : "Never"}`));
     if (device.revoked_at) row.append(details, el("span", "purchase-status cancelled", "REVOKED"));
     else {
@@ -404,6 +406,6 @@ async function refreshDevices() {
     }
     root.append(row);
   }
-  if (!(data.devices || []).length) root.append(el("p", "muted", "No widget devices have been provisioned."));
+  if (!(data.devices || []).length) root.append(el("p", "muted", "No family member phones are connected yet."));
 }
-// Member phones are paired directly with the personal PIN; no six-digit code is generated.\n
+// Member phones are paired directly with the personal PIN; no six-digit code is generated.
