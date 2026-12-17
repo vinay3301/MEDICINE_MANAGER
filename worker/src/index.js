@@ -233,25 +233,6 @@ async function api(request, env, url) {
     const rows = await env.DB.prepare("SELECT f.id,f.name,a.role FROM family_user_access a JOIN families f ON f.id=a.family_id WHERE a.user_id=?").bind(user.id).all();
     return json({ user: { id: user.id }, families: rows.results || [] });
   }
-  const personPinMatch = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/people\/([0-9a-f-]+)\/pin$/i);
-  if (personPinMatch && request.method === "POST") {
-    const [, familyId, personId] = personPinMatch;
-    if (await roleFor(env,user.id,familyId) !== "admin") return fail("Administrator access required.",403);
-    const body = await request.json().catch(() => null);
-    const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
-    if (!/^\d{6}$/.test(pin)) return fail("Enter a 6-digit personal PIN.");
-    const lookupHash = await pinLookupHash(pin,env.PIN_PEPPER);
-    const duplicate = await env.DB.prepare("SELECT id FROM family_people WHERE pin_lookup_hash=? AND id<>? AND is_active=1").bind(lookupHash,personId).first();
-    if (duplicate) return fail("That PIN is already used by another family member.",409);
-    const person = await env.DB.prepare("SELECT id FROM family_people WHERE id=? AND family_id=? AND is_active=1").bind(personId,familyId).first();
-    if (!person) return fail("Family member not found.",404);
-    if (!env.PIN_PEPPER) return fail("Family PIN access is not configured.",503);
-    await env.DB.batch([
-      env.DB.prepare("UPDATE family_people SET pin_hash=?,pin_lookup_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=?").bind(await passwordHash(pin,env.PIN_PEPPER),lookupHash,personId,familyId),
-      env.DB.prepare("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE person_id=? AND revoked_at IS NULL").bind(personId)
-    ]);
-    return json({success:true});
-  }
   const personEditMatch = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/people\/([0-9a-f-]+)$/i);
   if (personEditMatch && request.method === "PUT") {
     const [, familyId, personId] = personEditMatch;
