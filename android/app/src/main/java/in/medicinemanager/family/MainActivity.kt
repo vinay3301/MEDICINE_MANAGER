@@ -303,16 +303,17 @@ class MainActivity : Activity() {
                     connection.disconnect()
                     val json = JSONObject(body)
                     if (responseCode !in 200..299) throw IllegalStateException(json.optString("error", "Could not connect."))
-                    json.getString("token")
+                    json.getString("token") to json.optJSONObject("person")?.optString("display_name").orEmpty()
                 }
             }
             connectButton.isEnabled = true
-            result.onSuccess { token ->
+            result.onSuccess { (token, memberName) ->
                 DeviceStore.put(this@MainActivity, "device_token", token)
+                DeviceStore.put(this@MainActivity, "member_name", memberName)
                 codeInput.setText("")
                 refreshStatus()
                 scheduleSync()
-                showStatus("Connected securely as ${json.optJSONObject("person")?.optString("display_name") ?: "family member"}. Your personal widget is syncing now.", true)
+                showStatus("Connected securely as " + memberName.ifBlank { "family member" } + ". Your personal widget is syncing now.", true)
                 hideKeyboard()
             }.onFailure { showStatus(it.message ?: "Connection failed. Check the code and try again.", false) }
         }
