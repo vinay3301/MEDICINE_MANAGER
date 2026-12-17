@@ -21,7 +21,7 @@ This is a stock-tracking and reminder tool, not a prescribing system. Enter inst
 
 ## Architecture
 
-- **GitHub Pages** serves the static administrator interface.
+- **GitHub Pages** serves the static administrator interface: a tabbed dashboard (Medicines, Purchases & refills, Devices) with in-page confirmation/input dialogs in place of browser prompts, and a light/dark theme toggle.
 - **Cloudflare Worker** provides the authenticated API and scoped device snapshot endpoint.
 - **Cloudflare D1** stores shared family records and device credential hashes.
 - **Android (Kotlin + native RemoteViews app widget)** provides an in-app administrator dashboard entry, a separate read-only family-user mode, medicine cards with refill requests, encrypted local cache, background sync and local refill notifications.
@@ -48,6 +48,7 @@ The Pages repository is public, so it contains only public application code. Med
 | Refill and expiry dashboard calculations | Implemented (PR #4) |
 | Read-only device provisioning, hashed six-digit pairing codes and revocation | Implemented |
 | Device-originated refill requests, admin review and duplicate-pending guard | Implemented in current feature branch; validation pending |
+| Web dashboard tabbed layout (Medicines / Purchases & refills / Devices), in-page modals replacing browser prompt/confirm/alert dialogs, and light/dark theme toggle | Implemented in current feature branch; validation pending |
 | Android admin/user mode selection and member-grouped medicine cards | Implemented in current feature branch; validation pending |
 | Colourful Android pairing screen, built-in API URL, encrypted device credential/cache and on-demand sync | Implemented in current feature branch; validation pending |
 | Six-hour network-constrained background sync and local refill notifications | Implemented (PR #5) |

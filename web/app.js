@@ -4,11 +4,19 @@ import { assessMedicine, summarizeMedicines } from "./reminders.mjs";
 const API_BASE = window.MEDICINE_MANAGER_API || "https://medicine-manager-api.vinaykinnera3301.workers.dev";
 const $ = (id) => document.getElementById(id);
 const state = { token: sessionStorage.getItem("mm-session"), families: [], familyId: null, people: [], medicines: [], editingId: null };
+
+function el(tag, className, value) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (value !== undefined) node.textContent = value;
+  return node;
+}
+
 function setConnection(label, ok = false) {
   $("connection").textContent = label;
-  $("connection").style.background = ok ? "#e5f5ec" : "#e8edf4";
-  $("connection").style.color = ok ? "#18794e" : "#475569";
+  $("connection").classList.toggle("ok", ok);
 }
+
 async function api(path, options = {}) {
   if (!API_BASE) throw new Error("The secure API is not connected yet. Worker deployment and API URL configuration are still required.");
   const response = await fetch(API_BASE + path, { ...options, headers: { "content-type":"application/json", ...(state.token ? {authorization:`Bearer ${state.token}`} : {}), ...(options.headers || {}) } });
@@ -16,6 +24,107 @@ async function api(path, options = {}) {
   if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
   return data;
 }
+
+/* ---------- Theme ---------- */
+const THEME_KEY = "mm-theme";
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme;
+  const toggle = $("theme-toggle");
+  toggle.textContent = theme === "dark" ? "☀️ Light" : "🌙 Dark";
+  toggle.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+}
+applyTheme(localStorage.getItem(THEME_KEY) || (window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"));
+$("theme-toggle").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  localStorage.setItem(THEME_KEY, next);
+  applyTheme(next);
+});
+
+/* ---------- Tabs ---------- */
+const tabButtons = [...document.querySelectorAll(".tab-btn")];
+function setActiveTab(tab) {
+  for (const btn of tabButtons) {
+    const active = btn.dataset.tab === tab;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  }
+  for (const panel of document.querySelectorAll(".tab-panel")) panel.hidden = panel.id !== `tab-${tab}`;
+}
+for (const btn of tabButtons) btn.addEventListener("click", () => setActiveTab(btn.dataset.tab));
+setActiveTab("medicines");
+
+/* ---------- Modal (replaces native prompt/confirm/alert dialogs) ---------- */
+function field(labelText, input) {
+  const wrap = document.createElement("label");
+  wrap.append(document.createTextNode(labelText), input);
+  return { wrap, input };
+}
+function textField(labelText, opts = {}) {
+  const input = document.createElement("input");
+  input.type = opts.type || "text";
+  if (opts.value !== undefined) input.value = opts.value;
+  if (opts.placeholder) input.placeholder = opts.placeholder;
+  return field(labelText, input);
+}
+function numberField(labelText, opts = {}) {
+  const input = document.createElement("input");
+  input.type = "number"; input.step = opts.step || "any";
+  if (opts.value !== undefined) input.value = opts.value;
+  if (opts.placeholder) input.placeholder = opts.placeholder;
+  return field(labelText, input);
+}
+function buildModalBody(nodes) {
+  const wrap = document.createElement("div");
+  wrap.style.display = "grid";
+  wrap.style.gap = "12px";
+  for (const n of [].concat(nodes)) wrap.append(n);
+  return wrap;
+}
+function openModal({ title, body, confirmLabel = "Confirm", danger = false, hideCancel = false, focusEl, onConfirm }) {
+  return new Promise((resolve) => {
+    const overlay = $("modal-overlay"), titleEl = $("modal-title"), bodyEl = $("modal-body");
+    const confirmBtn = $("modal-confirm"), cancelBtn = $("modal-cancel");
+    titleEl.textContent = title;
+    bodyEl.replaceChildren(body);
+    confirmBtn.textContent = confirmLabel;
+    confirmBtn.className = danger ? "danger" : "";
+    cancelBtn.hidden = hideCancel;
+    overlay.hidden = false;
+    document.body.classList.add("modal-open");
+    const finish = (value) => {
+      overlay.hidden = true;
+      document.body.classList.remove("modal-open");
+      confirmBtn.removeEventListener("click", handleConfirm);
+      cancelBtn.removeEventListener("click", handleCancel);
+      overlay.removeEventListener("mousedown", handleOverlay);
+      document.removeEventListener("keydown", handleKey);
+      resolve(value);
+    };
+    const handleConfirm = async () => {
+      if (!onConfirm) { finish(true); return; }
+      const result = await onConfirm();
+      if (result === false) return; // validation failed; caller already showed the error, keep modal open
+      finish(result === undefined ? true : result);
+    };
+    const handleCancel = () => finish(null);
+    const handleOverlay = (event) => { if (event.target === overlay) finish(null); };
+    const handleKey = (event) => { if (event.key === "Escape") finish(null); };
+    confirmBtn.addEventListener("click", handleConfirm);
+    cancelBtn.addEventListener("click", handleCancel);
+    overlay.addEventListener("mousedown", handleOverlay);
+    document.addEventListener("keydown", handleKey);
+    setTimeout(() => (focusEl || (hideCancel ? confirmBtn : cancelBtn)).focus(), 20);
+  });
+}
+function confirmAction({ title, message, confirmLabel = "Confirm", danger = false }) {
+  const body = el("p", "", message);
+  return openModal({ title, body, confirmLabel, danger }).then((value) => value === true);
+}
+function notify(message, { title = "Notice", danger = false } = {}) {
+  const body = el("p", "", message);
+  return openModal({ title, body, confirmLabel: "OK", danger, hideCancel: true });
+}
+
 function renderReminderSummary() {
   const summary = summarizeMedicines(state.medicines);
   const root = $("reminder-summary"); root.replaceChildren();
@@ -31,12 +140,6 @@ function renderReminderSummary() {
     tile.append(el("strong", "", String(value)), el("span", "muted", label));
     root.append(tile);
   }
-}
-function el(tag, className, value) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (value !== undefined) node.textContent = value;
-  return node;
 }
 function renderMedicines() {
   const root = $("people"); root.replaceChildren();
@@ -97,6 +200,7 @@ async function loadDashboard() {
   const family=state.families.find(f=>f.role==="admin"); if(!family) throw new Error("This PIN does not have administrator access.");
   state.familyId=family.id; $("family-name").textContent=family.name;
   await refreshData(); await refreshDevices(); $("login-panel").hidden=true; $("dashboard").hidden=false; setConnection("Synced",true);
+  setActiveTab("medicines");
   if(!state.requestPoll) state.requestPoll=window.setInterval(()=>refreshRefillRequests().catch(()=>{}),60000);
 }
 $("register-form").addEventListener("submit", async event => {
@@ -139,17 +243,29 @@ $("medicine-form").addEventListener("submit",async event=>{
   catch(error){$("medicine-error").textContent=error.message;}
 });
 async function adjustStock(item){
-  const raw=prompt(`Current stock: ${item.available_tablets} tablets. Enter change in tablets (e.g. 10 to add, -2 to remove):`);
-  if(raw===null)return; const delta=Number(raw); if(!Number.isFinite(delta)||delta===0){alert("Enter a non-zero number.");return;}
-  const note=prompt("Reason for this stock change:");
-  if(!note?.trim())return;
-  try{await api(`/api/families/${state.familyId}/medicines/${item.id}/stock`,{method:"POST",body:JSON.stringify({tablets_delta:delta,note})});await refreshData();}
-  catch(error){alert(error.message);}
+  const deltaField = numberField(`Change in tablets (current stock: ${item.available_tablets})`, { placeholder: "e.g. 10 to add, -2 to remove" });
+  const noteField = textField("Reason for this change", { placeholder: "e.g. Counted sheet, pharmacist correction" });
+  const errorEl = el("p","error");
+  const body = buildModalBody([deltaField.wrap, noteField.wrap, errorEl]);
+  const result = await openModal({
+    title: `Adjust stock · ${item.name}`, body, confirmLabel: "Save change", focusEl: deltaField.input,
+    onConfirm: () => {
+      const delta = Number(deltaField.input.value);
+      if (deltaField.input.value === "" || !Number.isFinite(delta) || delta === 0) { errorEl.textContent = "Enter a non-zero number."; return false; }
+      const note = noteField.input.value.trim();
+      if (!note) { errorEl.textContent = "Enter a reason for this change."; return false; }
+      return { delta, note };
+    }
+  });
+  if (!result) return;
+  try{await api(`/api/families/${state.familyId}/medicines/${item.id}/stock`,{method:"POST",body:JSON.stringify({tablets_delta:result.delta,note:result.note})});await refreshData();}
+  catch(error){await notify(error.message, { title: "Could not save stock change", danger: true });}
 }
 async function archiveMedicine(item){
-  if(!confirm(`Archive ${item.name}? Its stock history will be retained.`))return;
+  const confirmed = await confirmAction({ title: "Archive medicine", message: `Archive ${item.name}? Its stock history will be retained.`, confirmLabel: "Archive", danger: true });
+  if (!confirmed) return;
   try{await api(`/api/families/${state.familyId}/medicines/${item.id}`,{method:"DELETE"});await refreshData();}
-  catch(error){alert(error.message);}
+  catch(error){await notify(error.message, { title: "Could not archive medicine", danger: true });}
 }
 $("logout").addEventListener("click",async()=>{try{await api("/api/logout",{method:"POST"});}catch{}state.token=null;sessionStorage.removeItem("mm-session");$("dashboard").hidden=true;$("login-panel").hidden=false;setConnection("Signed out");});
 
@@ -167,6 +283,7 @@ async function refreshRefillRequests(){
   const root=$("refill-request-list");root.replaceChildren();
   const requests=data.requests||[],pending=requests.filter(r=>r.status==="pending").length;
   $("refill-request-count").textContent=pending?`${pending} pending`:"No pending requests";
+  $("refill-badge").textContent=pending||""; $("refill-badge").hidden=!pending;
   for(const request of requests){
     const card=el("article","purchase refill-request"),details=el("div");
     details.append(el("strong","",request.medicine_name),el("p","muted",`${request.person_name} · ${request.device_label} · ${new Date(request.requested_at+"Z").toLocaleString()}`));
@@ -183,9 +300,10 @@ async function refreshRefillRequests(){
 }
 async function updateRefillRequest(request,status){
   const label=status==="ordered"?"mark this refill request as ordered":"dismiss this refill request";
-  if(!confirm(`Are you sure you want to ${label} for ${request.medicine_name}?`))return;
+  const confirmed = await confirmAction({ title: "Confirm refill request update", message: `Are you sure you want to ${label} for ${request.medicine_name}?`, confirmLabel: status==="ordered" ? "Mark ordered" : "Dismiss" });
+  if (!confirmed) return;
   try{await api(`/api/families/${state.familyId}/refill-requests/${request.id}/status`,{method:"POST",body:JSON.stringify({status})});await refreshRefillRequests();}
-  catch(error){alert(error.message);}
+  catch(error){await notify(error.message, { title: "Could not update request", danger: true });}
 }
 
 async function refreshPurchases(){
@@ -212,21 +330,30 @@ $("purchase-form").addEventListener("submit",async event=>{
 });
 async function receivePurchase(p){
   const medicine=state.medicines.find(m=>m.id===p.medicine_id),expected=medicine?Number(p.sheets)*Number(medicine.tablets_per_sheet):"";
-  const raw=prompt(`Enter the actual number of tablets received for ${p.medicine_name}. Stock increases only after confirmation.`,String(expected));
-  if(raw===null)return;const tablets=Number(raw);if(!Number.isFinite(tablets)||tablets<=0){alert("Enter a positive number of tablets received.");return;}
-  const expiry=prompt("Expiry date (YYYY-MM-DD), or leave blank to keep the existing expiry date:")||"";
-  if(expiry&&!/^\d{4}-\d{2}-\d{2}$/.test(expiry)){alert("Use YYYY-MM-DD for the expiry date.");return;}
-  try{await api(`/api/families/${state.familyId}/purchases/${p.id}/receive`,{method:"POST",body:JSON.stringify({tablets_received:tablets,expiry_date:expiry||null})});await refreshData();}
-  catch(error){alert(error.message);}
+  const tabletsFieldObj = numberField(`Actual tablets received for ${p.medicine_name}`, { value: expected });
+  const expiryFieldObj = textField("Expiry date (optional — leave blank to keep the current one)", { type: "date" });
+  const errorEl = el("p","error");
+  const body = buildModalBody([tabletsFieldObj.wrap, expiryFieldObj.wrap, errorEl]);
+  const result = await openModal({
+    title: "Confirm receipt", body, confirmLabel: "Mark received", focusEl: tabletsFieldObj.input,
+    onConfirm: () => {
+      const tablets = Number(tabletsFieldObj.input.value);
+      if (tabletsFieldObj.input.value === "" || !Number.isFinite(tablets) || tablets <= 0) { errorEl.textContent = "Enter a positive number of tablets received."; return false; }
+      return { tablets, expiry: expiryFieldObj.input.value || null };
+    }
+  });
+  if (!result) return;
+  try{await api(`/api/families/${state.familyId}/purchases/${p.id}/receive`,{method:"POST",body:JSON.stringify({tablets_received:result.tablets,expiry_date:result.expiry})});await refreshData();}
+  catch(error){await notify(error.message, { title: "Could not confirm receipt", danger: true });}
 }
 async function cancelPurchase(p){
-  if(!confirm(`Cancel the order for ${p.medicine_name}? Available stock will not change.`))return;
+  const confirmed = await confirmAction({ title: "Cancel order", message: `Cancel the order for ${p.medicine_name}? Available stock will not change.`, confirmLabel: "Cancel order", danger: true });
+  if (!confirmed) return;
   try{await api(`/api/families/${state.familyId}/purchases/${p.id}/cancel`,{method:"POST"});await refreshPurchases();}
-  catch(error){alert(error.message);}
+  catch(error){await notify(error.message, { title: "Could not cancel order", danger: true });}
 }
 
 if(state.token)loadDashboard().catch(error=>{state.token=null;sessionStorage.removeItem("mm-session");setConnection("Sign in required");$("login-error").textContent=error.message;});
-
 
 async function refreshDevices() {
   if (!state.familyId) return;
@@ -243,22 +370,31 @@ async function refreshDevices() {
       row.append(details, el("span", "purchase-status received", stateLabel));
       const revoke = el("button", "danger", "Revoke access"); revoke.type = "button";
       revoke.addEventListener("click", async () => {
-        if (!confirm(`Revoke widget access for ${device.label}?`)) return;
+        const confirmed = await confirmAction({ title: "Revoke device", message: `Revoke widget access for ${device.label}?`, confirmLabel: "Revoke access", danger: true });
+        if (!confirmed) return;
         try { await api(`/api/families/${state.familyId}/devices/${device.id}/revoke`, { method: "POST" }); await refreshDevices(); }
-        catch (error) { alert(error.message); }
+        catch (error) { await notify(error.message, { title: "Could not revoke device", danger: true }); }
       });
-      row.append(revoke);
+      const actions = el("div", "purchase-actions"); actions.append(revoke);
+      row.append(actions);
     }
     root.append(row);
   }
   if (!(data.devices || []).length) root.append(el("p", "muted", "No widget devices have been provisioned."));
+}
+async function showPairingCode(code, label) {
+  const wrap = document.createElement("div");
+  wrap.style.display = "grid"; wrap.style.gap = "12px";
+  wrap.append(el("p","muted",`Enter this code in Medicine Manager on ${label || "the family phone"} within 10 minutes. It can be used once.`));
+  wrap.append(el("p","pairing-code",code));
+  await openModal({ title: "Pairing code", body: wrap, confirmLabel: "Done", hideCancel: true });
 }
 $("device-form").addEventListener("submit", async event => {
   event.preventDefault(); $("device-error").textContent = "";
   const label = $("device-label").value.trim();
   try {
     const result = await api(`/api/families/${state.familyId}/devices`, { method: "POST", body: JSON.stringify({ label }) });
-    prompt("Copy this one-time 6-digit pairing code into Medicine Manager on the family phone. It expires in 10 minutes and can be used once:", result.pairingCode);
+    await showPairingCode(result.pairingCode, label);
     $("device-form").reset(); await refreshDevices();
   } catch (error) { $("device-error").textContent = error.message; }
 });
