@@ -39,9 +39,10 @@ This repository and its Cloudflare resources are independent of every other proj
 
 ## Read-only Android devices
 
-- An administrator creates a device credential from the authenticated dashboard. The raw token is returned once; D1 stores only its SHA-256 hash.
-- The device token is scoped to one family and grants only the read-only `GET /api/device/snapshot` endpoint.
-- An administrator can revoke a device at any time. A revoked token receives HTTP 401 on its next sync.
+- The administrator sets a six-digit personal PIN on each family member through that member card's **Edit member** action. The edit form never pre-fills the PIN; leaving it blank preserves the current PIN.
+- A member enters that PIN on their own phone. The Worker verifies the PBKDF2 hash and issues a device token; D1 stores only the token's SHA-256 hash.
+- Each phone is paired to exactly one family member. Snapshot, history and refill-request queries are scoped to that member, not merely the family.
+- Changing a member PIN revokes all active device tokens for that member. The phone must pair again with the new PIN.
 - Android stores the token and last snapshot encrypted with an AES-GCM key held in Android Keystore. The widget never exposes editing controls.
 
 ## Offline behaviour
