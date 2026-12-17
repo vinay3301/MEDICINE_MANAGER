@@ -153,9 +153,9 @@ function renderMedicines() {
       el("span","member-count",`${assigned.length} medicine${assigned.length===1?"":"s"} · ${person.has_pin?"PIN set":"PIN needed"}`));
     card.append(heading);
     const content=el("div","member-medicine-list");
-    const pinButton=el("button","secondary",person.has_pin?"Reset personal PIN":"Set personal PIN");
-    pinButton.type="button";pinButton.addEventListener("click",()=>setMemberPin(person));
-    const tools=el("div","member-tools");tools.append(pinButton);content.append(tools);
+    const editMemberButton=el("button","secondary","Edit member");
+    editMemberButton.type="button";editMemberButton.addEventListener("click",()=>editMember(person));
+    const tools=el("div","member-tools");tools.append(editMemberButton);content.append(tools);
     if(!assigned.length)content.append(el("p","muted","No medicines added for this member yet."));
     for(const item of assigned){
       const result=assessMedicine(item),days=result.daysRemaining;
@@ -178,19 +178,26 @@ function renderMedicines() {
   }
   $("medicine-list").replaceChildren();
 }
-async function setMemberPin(person){
-  const pin=textField("New personal 4-digit PIN",{type:"password",placeholder:"••••"});
-  const confirm=textField("Confirm personal PIN",{type:"password",placeholder:"••••"});
+async function editMember(person){
+  const name=textField("Family member name",{value:person.display_name});
+  const relationship=textField("Relationship",{value:person.relationship||"",placeholder:"Optional"});
+  const pin=textField("Set or change 6-digit personal PIN",{type:"password",placeholder:"Leave blank to keep the current PIN"});
+  pin.input.inputMode="numeric";pin.input.maxLength=6;pin.input.autocomplete="new-password";
+  const confirm=textField("Confirm new PIN",{type:"password",placeholder:"Only needed when setting a new PIN"});
+  confirm.input.inputMode="numeric";confirm.input.maxLength=6;confirm.input.autocomplete="new-password";
+  const note=el("p","muted","The PIN is saved securely and is not shown again. Changing it disconnects the member's previously paired phone.");
   const error=el("p","error");
-  const result=await openModal({title:`${person.has_pin?"Reset":"Set"} PIN · ${person.display_name}`,body:buildModalBody([pin.wrap,confirm.wrap,error]),confirmLabel:"Save PIN",onConfirm:()=>{
-    if(!/^\d{4}$/.test(pin.input.value)){error.textContent="Enter exactly 4 digits.";return false;}
+  const result=await openModal({title:"Edit family member",body:buildModalBody([name.wrap,relationship.wrap,pin.wrap,confirm.wrap,note,error]),confirmLabel:"Save changes",onConfirm:()=>{
+    if(!name.input.value.trim()){error.textContent="Enter a member name.";return false;}
+    if(pin.input.value&&!/^\\d{6}$/.test(pin.input.value)){error.textContent="Enter exactly 6 digits.";return false;}
     if(pin.input.value!==confirm.input.value){error.textContent="PINs do not match.";return false;}
-    return {pin:pin.input.value};
+    return {display_name:name.input.value.trim(),relationship:relationship.input.value.trim(),pin:pin.input.value};
   }});
   if(!result)return;
-  try{await api(`/api/families/${state.familyId}/people/${person.id}/pin`,{method:"POST",body:JSON.stringify(result)});await refreshData();}
-  catch(e){await notify(e.message,{title:"Could not save PIN",danger:true});}
+  try{await api(`/api/families/${state.familyId}/people/${person.id}`,{method:"PUT",body:JSON.stringify(result)});await refreshData();}
+  catch(e){await notify(e.message,{title:"Could not update family member",danger:true});}
 }
+
 function fillPeople(selected = "") {
   const select=$("medicine-person"); select.replaceChildren();
   for (const p of state.people) { const option=el("option","",p.display_name); option.value=p.id; option.selected=p.id===selected; select.append(option); }
