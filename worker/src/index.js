@@ -11,16 +11,6 @@ async function pinLookupHash(pin, pepper) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pepper), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   return hex(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(pin)));
 }
-export async function pairingCodeHash(code, pepper) {
-  return pinLookupHash("device-pair:" + code, pepper);
-}
-export function generatePairingCode() {
-  const range = 0x100000000;
-  const limit = range - (range % 1000000);
-  const value = new Uint32Array(1);
-  do { crypto.getRandomValues(value); } while (value[0] >= limit);
-  return String(value[0] % 1000000).padStart(6, "0");
-}
 export const PBKDF2_ITERATIONS = 100000;
 export async function passwordHash(value, pepper, salt = crypto.randomUUID(), iterations = PBKDF2_ITERATIONS) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(value + pepper), "PBKDF2", false, ["deriveBits"]);
@@ -169,7 +159,7 @@ async function memberPair(request, env) {
   const body = await request.json().catch(() => null);
   const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
   const label = typeof body?.label === "string" ? body.label.trim() : "Android phone";
-  if (!/^\d{4}$/.test(pin)) return fail("Enter the member's 4-digit personal PIN.");
+  if (!/^\d{6}$/.test(pin)) return fail("Enter the member's 6-digit personal PIN.");
   if (!label || label.length > 80) return fail("Enter a valid device name.");
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const throttleKey = await sha256("member-pin:" + ip + env.PIN_PEPPER);
@@ -249,7 +239,7 @@ async function api(request, env, url) {
     if (await roleFor(env,user.id,familyId) !== "admin") return fail("Administrator access required.",403);
     const body = await request.json().catch(() => null);
     const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
-    if (!/^\d{4}$/.test(pin)) return fail("Enter a 4-digit personal PIN.");
+    if (!/^\d{6}$/.test(pin)) return fail("Enter a 6-digit personal PIN.");
     const lookupHash = await pinLookupHash(pin,env.PIN_PEPPER);
     const duplicate = await env.DB.prepare("SELECT id FROM family_people WHERE pin_lookup_hash=? AND id<>? AND is_active=1").bind(lookupHash,personId).first();
     if (duplicate) return fail("That PIN is already used by another family member.",409);
@@ -260,6 +250,32 @@ async function api(request, env, url) {
       env.DB.prepare("UPDATE family_people SET pin_hash=?,pin_lookup_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=?").bind(await passwordHash(pin,env.PIN_PEPPER),lookupHash,personId,familyId),
       env.DB.prepare("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE person_id=? AND revoked_at IS NULL").bind(personId)
     ]);
+    return json({success:true});
+  }
+  const personEditMatch = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/people\/([0-9a-f-]+)$/i);
+  if (personEditMatch && request.method === "PUT") {
+    const [, familyId, personId] = personEditMatch;
+    if (await roleFor(env,user.id,familyId) !== "admin") return fail("Administrator access required.",403);
+    const body = await request.json().catch(() => null);
+    const displayName = typeof body?.display_name === "string" ? body.display_name.trim() : "";
+    const relationship = typeof body?.relationship === "string" ? body.relationship.trim() : "";
+    const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
+    if (!displayName || displayName.length > 100 || relationship.length > 60) return fail("Enter a valid member name and relationship.");
+    const person = await env.DB.prepare("SELECT id FROM family_people WHERE id=? AND family_id=? AND is_active=1").bind(personId,familyId).first();
+    if (!person) return fail("Family member not found.",404);
+    if (pin) {
+      if (!/^\d{6}$/.test(pin)) return fail("Enter a 6-digit personal PIN.");
+      if (!env.PIN_PEPPER) return fail("Family PIN access is not configured.",503);
+      const lookupHash = await pinLookupHash(pin,env.PIN_PEPPER);
+      const duplicate = await env.DB.prepare("SELECT id FROM family_people WHERE pin_lookup_hash=? AND id<>? AND is_active=1").bind(lookupHash,personId).first();
+      if (duplicate) return fail("That PIN is already used by another family member.",409);
+      await env.DB.batch([
+        env.DB.prepare("UPDATE family_people SET display_name=?,relationship=?,pin_hash=?,pin_lookup_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=?").bind(displayName,relationship || null,await passwordHash(pin,env.PIN_PEPPER),lookupHash,personId,familyId),
+        env.DB.prepare("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE person_id=? AND revoked_at IS NULL").bind(personId)
+      ]);
+    } else {
+      await env.DB.prepare("UPDATE family_people SET display_name=?,relationship=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=?").bind(displayName,relationship || null,personId,familyId).run();
+    }
     return json({success:true});
   }
   const deviceMatch = url.pathname.match(new RegExp("^/api/families/([0-9a-f-]+)/devices(?:/([0-9a-f-]+)/revoke)?$", "i"));
@@ -362,15 +378,10 @@ async function api(request, env, url) {
     const body = await request.json().catch(() => null);
     const displayName = typeof body?.display_name === "string" ? body.display_name.trim() : "";
     const relationship = typeof body?.relationship === "string" ? body.relationship.trim() : "";
-    const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
-    if (!displayName || displayName.length > 100 || relationship.length > 60 || !/^\d{4}$/.test(pin)) return fail("Enter a family member name, relationship and a 4-digit personal PIN.");
-    if (!env.PIN_PEPPER) return fail("Family PIN access is not configured.",503);
-    const lookupHash = await pinLookupHash(pin,env.PIN_PEPPER);
-    const duplicate = await env.DB.prepare("SELECT id FROM family_people WHERE pin_lookup_hash=? AND is_active=1").bind(lookupHash).first();
-    if (duplicate) return fail("That PIN is already used by another family member.",409);
+    if (!displayName || displayName.length > 100 || relationship.length > 60) return fail("Enter a family member name and relationship.");
     const id = randomId();
-    await env.DB.prepare("INSERT INTO family_people(id,family_id,display_name,relationship,pin_hash,pin_lookup_hash) VALUES(?,?,?,?,?,?)")
-      .bind(id,familyId,displayName,relationship || null,await passwordHash(pin,env.PIN_PEPPER),lookupHash).run();
+    await env.DB.prepare("INSERT INTO family_people(id,family_id,display_name,relationship) VALUES(?,?,?,?)")
+      .bind(id,familyId,displayName,relationship || null).run();
     return json({ success: true, id }, 201);
   }
   if (resource !== "medicines") return fail("Not found.", 404);
