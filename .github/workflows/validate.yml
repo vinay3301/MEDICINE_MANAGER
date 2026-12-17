@@ -22,7 +22,7 @@ jobs:
         run: node --check worker/src/index.js
       - name: Test bearer token parsing
         run: node worker/auth.test.mjs
-      - name: Test six-digit device pairing codes
+      - name: Test six-digit family member PINs
         run: node worker/device-pairing.test.mjs
       - name: Check administrator web JavaScript syntax
         run: node --check web/app.js
