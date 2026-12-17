@@ -62,7 +62,7 @@
         <label>Family member<select id="medicine-person" required></select></label>
         <label>Medicine name<input id="medicine-name" maxlength="160" required></label>
         <label>Strength (optional)<input id="medicine-strength" maxlength="80" placeholder="e.g. 5 mg"></label>
-        <div class="form-grid">
+        <div class="form-grid compact-grid">
           <label>Tablets per sheet<input id="tablets-per-sheet" type="number" min="0.01" step="any" required></label>
           <label>Tablets per dose<input id="tablets-per-dose" type="number" min="0.01" step="any" required></label>
           <label>Doses per day<input id="doses-per-day" type="number" min="0.01" max="24" step="any" required></label>
@@ -70,6 +70,7 @@
           <label>Refill alert (days)<input id="refill-days" type="number" min="0" max="90" step="1" value="2" required></label>
           <label>Expiry date<input id="expiry-date" type="date"></label>
         </div>
+        <div id="dose-time-fields" class="form-grid compact-grid"></div>
         <label>Prescription instructions (optional)<textarea id="instructions" rows="2" maxlength="1000" placeholder="Enter the prescribed instructions exactly."></textarea></label>
         <p id="medicine-error" class="error" role="alert"></p>
         <div class="form-actions"><button type="submit">Save medicine</button><button id="cancel-medicine" class="secondary" type="button">Cancel</button></div>
@@ -81,6 +82,7 @@
       <form id="person-form" class="form-grid">
         <label>Member name<input id="person-name" maxlength="100" required></label>
         <label>Relationship<input id="person-relationship" maxlength="60" placeholder="Optional"></label>
+        <label>Personal 4-digit PIN<input id="person-pin" type="password" inputmode="numeric" pattern="[0-9]{4}" minlength="4" maxlength="4" autocomplete="new-password" required></label>
         <button type="submit">Add family member</button>
         <p id="person-error" class="error" role="alert"></p>
       </form>
@@ -112,13 +114,8 @@
 
   <div id="tab-devices" class="tab-panel" hidden>
     <section class="panel device-panel">
-      <h3>Read-only family devices</h3>
-      <p class="muted">Create a 6-digit pairing code for your family member's Android widget. The code expires after 10 minutes and can be used once. The phone receives its secure read-only credential automatically. Revoke a device here if its phone is lost or replaced.</p>
-      <form id="device-form" class="form-grid">
-        <label>Device name<input id="device-label" maxlength="80" placeholder="Father's phone" required></label>
-        <button type="submit">Generate 6-digit pairing code</button>
-      </form>
-      <p id="device-error" class="error" role="alert"></p>
+      <h3>Family member phones</h3>
+      <p class="muted">Each family member connects their own phone using their personal 4-digit PIN. The phone can see only that member's medicines and history. Revoke access here if a phone is lost or replaced.</p>
       <div id="device-list" class="device-list"><p class="muted">Loading devices…</p></div>
     </section>
   </div>
