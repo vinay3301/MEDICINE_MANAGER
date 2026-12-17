@@ -415,4 +415,4 @@ async function refreshDevices() {
   }
   if (!(data.devices || []).length) root.append(el("p", "muted", "No family member phones are connected yet."));
 }
-// Member phones are paired directly with the personal PIN; no six-digit code is generated.
+// Member phones pair directly with the six-digit PIN set in Edit member.
