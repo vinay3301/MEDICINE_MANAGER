@@ -253,7 +253,7 @@ $("person-form").addEventListener("submit", async event => {
   event.preventDefault(); $("person-error").textContent = "";
   try {
     await api(`/api/families/${state.familyId}/people`, { method: "POST", body: JSON.stringify({
-      display_name: $("person-name").value.trim(), relationship: $("person-relationship").value.trim(), pin: $("person-pin").value
+      display_name: $("person-name").value.trim(), relationship: $("person-relationship").value.trim()
     }) });
     $("person-form").reset(); await refreshData();
   } catch (error) { $("person-error").textContent = error.message; }
