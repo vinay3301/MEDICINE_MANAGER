@@ -79,21 +79,17 @@ jobs:
           assert db.execute("SELECT COUNT(*) FROM pin_login_throttles").fetchone()[0] == 0
           print("PASS globally unique PIN fingerprint and scoped login-throttle schema")
           device_columns = {row[1] for row in db.execute("PRAGMA table_info(read_only_devices)")}
-          if not {"pairing_code_hash", "pairing_expires_at", "paired_at"}.issubset(device_columns):
-              raise SystemExit("Missing one-time device pairing columns")
+          person_columns = {row[1] for row in db.execute("PRAGMA table_info(family_people)")}
+          if not {"person_id", "token_hash", "paired_at", "revoked_at"}.issubset(device_columns):
+              raise SystemExit("Missing member-scoped device credential columns")
+          if not {"pin_hash", "pin_lookup_hash"}.issubset(person_columns):
+              raise SystemExit("Missing family-member personal PIN columns")
           if "device_pairing_throttles" not in tables:
-              raise SystemExit("Missing device pairing throttle table")
-          db.execute("""INSERT INTO read_only_devices(id,family_id,label,token_hash,pairing_code_hash,pairing_expires_at)
-                        VALUES('d2','f1','Pending phone','placeholder-hash','hashed-code','2099-01-01 00:00:00')""")
-          try:
-              db.execute("""INSERT INTO read_only_devices(id,family_id,label,token_hash,pairing_code_hash,pairing_expires_at)
-                            VALUES('d3','f1','Duplicate code','placeholder-hash-2','hashed-code','2099-01-01 00:00:00')""")
-              raise AssertionError("Duplicate active pairing hash was accepted")
-          except sqlite3.IntegrityError:
-              pass
-          db.execute("UPDATE read_only_devices SET paired_at=created_at WHERE id='d1' AND paired_at IS NULL")
-          assert db.execute("SELECT paired_at FROM read_only_devices WHERE id='d1'").fetchone()[0] is not None
-          print("PASS expiring one-time device pairing and unique code hash schema")
+              raise SystemExit("Missing personal PIN pairing throttle table")
+          db.execute("""INSERT INTO read_only_devices(id,family_id,person_id,label,token_hash,paired_at)
+                        VALUES('d2','f1','p1','Paired member phone','member-token-hash',CURRENT_TIMESTAMP)""")
+          assert db.execute("SELECT person_id FROM read_only_devices WHERE id='d2'").fetchone()[0] == "p1"
+          print("PASS member PIN pairing and member-scoped device credential schema")
           db.execute("""INSERT INTO medicine_refill_requests(id,family_id,person_id,medicine_id,device_id)
                         VALUES('rr1','f1','p1','m1','d1')""")
           try:
