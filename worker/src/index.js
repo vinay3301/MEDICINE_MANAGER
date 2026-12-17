@@ -154,7 +154,7 @@ function validateMedicine(body) {
     ["tablets_per_dose","Tablets per dose",0.01,1000],
     ["doses_per_day","Doses per day",1,6],
     ["refill_alert_days","Refill alert days",0,90]
-  ]) if (validNumber(body[key], min, max) === null) return \`\${label} is invalid.\`;
+  ]) if (validNumber(body[key], min, max) === null) return label + " is invalid.";
   if (!Number.isInteger(Number(body.doses_per_day))) return "Doses per day must be a whole number.";
   let schedule = [];
   try { schedule = JSON.parse(body.dose_schedule_json || "[]"); } catch { return "Medicine times are invalid."; }
@@ -197,10 +197,10 @@ async function deviceSnapshot(request, env) {
   const token = extractBearerToken(request);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return fail("Device authorisation required.", 401);
   const device = await env.DB.prepare("SELECT id,family_id,person_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
-  if (!device) return fail("This device access has been revoked or is invalid.", 401);
+  if (!device || !device.person_id) return fail("This device access has been revoked or is invalid.", 401);
   await env.DB.prepare("UPDATE read_only_devices SET last_seen_at=CURRENT_TIMESTAMP WHERE id=?").bind(device.id).run();
-  const rows = await env.DB.prepare("SELECT m.id,m.person_id,p.display_name AS person_name,m.name,m.strength,m.tablets_per_dose,m.doses_per_day,m.dose_schedule_json,m.available_tablets,m.refill_alert_days,m.expiry_date FROM medicines m JOIN family_people p ON p.id=m.person_id AND p.family_id=m.family_id WHERE m.family_id=? AND m.person_id=? AND m.is_active=1 AND p.is_active=1 ORDER BY CASE WHEN m.available_tablets<=0 OR (m.expiry_date IS NOT NULL AND m.expiry_date<date('now')) OR (m.available_tablets/(m.tablets_per_dose*m.doses_per_day))<=m.refill_alert_days THEN 0 ELSE 1 END,p.display_name,m.name").bind(device.family_id).all();
-  const people = await env.DB.prepare("SELECT display_name FROM family_people WHERE family_id=? AND is_active=1 ORDER BY display_name").bind(device.family_id).all();
+  const rows = await env.DB.prepare("SELECT m.id,m.person_id,p.display_name AS person_name,m.name,m.strength,m.tablets_per_dose,m.doses_per_day,m.dose_schedule_json,m.available_tablets,m.refill_alert_days,m.expiry_date FROM medicines m JOIN family_people p ON p.id=m.person_id AND p.family_id=m.family_id WHERE m.family_id=? AND m.person_id=? AND m.is_active=1 AND p.is_active=1 ORDER BY CASE WHEN m.available_tablets<=0 OR (m.expiry_date IS NOT NULL AND m.expiry_date<date('now')) OR (m.available_tablets/(m.tablets_per_dose*m.doses_per_day))<=m.refill_alert_days THEN 0 ELSE 1 END,p.display_name,m.name").bind(device.family_id,device.person_id).all();
+  const people = await env.DB.prepare("SELECT id,display_name FROM family_people WHERE id=? AND family_id=? AND is_active=1").bind(device.person_id,device.family_id).all();
   return json({ family_id: device.family_id, medicines: rows.results || [], people: people.results || [], synced_at: new Date().toISOString() });
 }
 async function deviceHistory(request, env) {
@@ -215,8 +215,8 @@ async function deviceHistory(request, env) {
 async function deviceRefillRequest(request, env) {
   const token = extractBearerToken(request);
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return fail("Device authorisation required.", 401);
-  const device = await env.DB.prepare("SELECT id,family_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
-  if (!device) return fail("This device access has been revoked or is invalid.", 401);
+  const device = await env.DB.prepare("SELECT id,family_id,person_id FROM read_only_devices WHERE token_hash=? AND revoked_at IS NULL").bind(await sha256(token)).first();
+  if (!device || !device.person_id) return fail("This device access has been revoked or is invalid.", 401);
   const body = await request.json().catch(() => null);
   const medicineId = typeof body?.medicine_id === "string" ? body.medicine_id : "";
   if (!medicineId || medicineId.length > 80) return fail("Choose a valid medicine.");
@@ -255,8 +255,11 @@ async function api(request, env, url) {
     if (duplicate) return fail("That PIN is already used by another family member.",409);
     const person = await env.DB.prepare("SELECT id FROM family_people WHERE id=? AND family_id=? AND is_active=1").bind(personId,familyId).first();
     if (!person) return fail("Family member not found.",404);
-    await env.DB.prepare("UPDATE family_people SET pin_hash=?,pin_lookup_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=?")
-      .bind(await passwordHash(pin,env.PIN_PEPPER),lookupHash,personId,familyId).run();
+    if (!env.PIN_PEPPER) return fail("Family PIN access is not configured.",503);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE family_people SET pin_hash=?,pin_lookup_hash=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND family_id=?").bind(await passwordHash(pin,env.PIN_PEPPER),lookupHash,personId,familyId),
+      env.DB.prepare("UPDATE read_only_devices SET revoked_at=CURRENT_TIMESTAMP WHERE person_id=? AND revoked_at IS NULL").bind(personId)
+    ]);
     return json({success:true});
   }
   const deviceMatch = url.pathname.match(new RegExp("^/api/families/([0-9a-f-]+)/devices(?:/([0-9a-f-]+)/revoke)?$", "i"));
@@ -431,8 +434,8 @@ async function processDueDoses(env, now = new Date()) {
     let parts;
     try { parts = new Intl.DateTimeFormat("en-GB", { timeZone: timezone, year:"numeric", month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit", hourCycle:"h23" }).formatToParts(now); } catch { continue; }
     const value = Object.fromEntries(parts.map(part => [part.type,part.value]));
-    const date = \`\${value.year}-\${value.month}-\${value.day}\`;
-    const currentTime = \`\${value.hour}:\${value.minute}\`;
+    const date = value.year + "-" + value.month + "-" + value.day;
+    const currentTime = value.hour + ":" + value.minute;
     for (const time of schedule) {
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || time > currentTime) continue;
       const exists = await env.DB.prepare("SELECT id FROM medicine_dose_logs WHERE medicine_id=? AND scheduled_date=? AND scheduled_time=?").bind(medicine.id,date,time).first();
@@ -442,7 +445,7 @@ async function processDueDoses(env, now = new Date()) {
       const dose = Number(medicine.tablets_per_dose);
       const deducted = Math.min(Number(current.available_tablets),dose);
       const logId = randomId();
-      const status = deducted >= dose ? "auto_recorded" : "stock_empty";
+      const status = deducted >= dose ? "auto_recorded" : deducted > 0 ? "partially_recorded" : "stock_empty";
       await env.DB.batch([
         env.DB.prepare("INSERT OR IGNORE INTO medicine_dose_logs(id,family_id,person_id,medicine_id,scheduled_date,scheduled_time,tablets_scheduled,tablets_deducted,status) VALUES(?,?,?,?,?,?,?,?,?)")
           .bind(logId,medicine.family_id,medicine.person_id,medicine.id,date,time,dose,deducted,status),
