@@ -1,4 +1,4 @@
--- Personal PINs replace six-digit one-time pairing for new family devices.
+-- Administrator-set member PINs replace legacy generated six-digit one-time pairing codes.
 ALTER TABLE family_people ADD COLUMN pin_hash TEXT;
 ALTER TABLE family_people ADD COLUMN pin_lookup_hash TEXT;
 CREATE UNIQUE INDEX IF NOT EXISTS idx_family_people_personal_pin
