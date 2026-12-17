@@ -10,6 +10,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import family.medicinemanager.MainActivity
+import family.medicinemanager.DeviceStore
 
 class DoseReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
