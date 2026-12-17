@@ -26,6 +26,9 @@ import kotlin.math.floor
 
 private const val API_BASE = "https://medicine-manager-api.vinaykinnera3301.workers.dev"
 
+/** How a medicine's row should look: card background, status chip and the accent used for its days-left label. */
+private data class Severity(val cardRes: Int, val chipRes: Int, val chipLabel: String, val accentColor: Int)
+
 object MedicineWidget {
     fun updateAll(context: Context) {
         val manager = AppWidgetManager.getInstance(context)
@@ -50,16 +53,23 @@ object MedicineWidget {
                 views.setTextViewText(R.id.widget_footer, "Tap to connect this phone")
             } else {
                 var attention = 0
+                // Every family member's own medicines may appear in this list; the API already
+                // sorts the ones needing attention first, so the top rows are the urgent ones.
                 for (i in 0 until medicines.length()) {
                     val item = medicines.optJSONObject(i) ?: continue
                     val stock = item.optDouble("available_tablets", 0.0)
                     val daily = item.optDouble("tablets_per_dose", 0.0) * item.optDouble("doses_per_day", 0.0)
                     val days = if (daily > 0) stock / daily else Double.NaN
+                    // The per-medicine refill-alert window (2 days by default) is the warning threshold.
                     val threshold = item.optDouble("refill_alert_days", 2.0)
                     val expiry = item.optString("expiry_date", "")
                     val expired = runCatching { expiry.isNotBlank() && LocalDate.parse(expiry).isBefore(LocalDate.now()) }.getOrDefault(false)
+                    val outOfStock = stock <= 0
+                    val critical = expired || outOfStock
                     val low = !days.isNaN() && days <= threshold
-                    val needsRefill = low || expired || stock <= 0
+                    // Only out-of-stock/expired or within the warning window gets a request button —
+                    // medicines with healthy stock stay uncluttered.
+                    val needsRefill = low || critical
                     if (needsRefill) attention++
                     if (i < 3) {
                         val medicineId = item.optString("id")
@@ -68,38 +78,61 @@ object MedicineWidget {
                         row.setTextViewText(R.id.widget_medicine_name, name)
                         val daysLabel = when {
                             expired -> "Expired"
-                            stock <= 0 -> "0 days"
-                            days.isNaN() -> "— days"
-                            else -> "${floor(days).toInt()} days"
+                            outOfStock -> "0 days left"
+                            days.isNaN() -> "— days left"
+                            else -> "${floor(days).toInt()} day${if (floor(days).toInt() == 1) "" else "s"} left"
                         }
                         row.setTextViewText(R.id.widget_medicine_days, daysLabel)
+                        row.setTextViewText(R.id.widget_medicine_tablets,
+                            "${stock.toInt()} tablet${if (stock.toInt() == 1) "" else "s"}")
                         val personName = item.optString("person_name")
-                        val stockLabel = "${stock.toInt()} tablets remaining"
-                        row.setTextViewText(R.id.widget_medicine_status,
-                            if ((people?.length() ?: 0) > 1 && personName.isNotBlank()) "$personName · $stockLabel" else stockLabel)
-                        row.setInt(R.id.widget_medicine_card, "setBackgroundResource",
-                            if (needsRefill) R.drawable.widget_card_refill else R.drawable.widget_card_normal)
-                        row.setTextColor(R.id.widget_medicine_days,
-                            if (needsRefill) android.graphics.Color.rgb(170, 82, 18) else android.graphics.Color.rgb(36, 89, 166))
-                        val requestIntent = Intent(context, family.medicinemanager.MainActivity::class.java).apply {
-                            putExtra("action", "refill_request")
-                            putExtra("medicine_id", medicineId)
-                            putExtra("medicine_name", name)
+                        row.setTextViewText(R.id.widget_medicine_person, if (personName.isNotBlank()) "For $personName" else "")
+                        row.setViewVisibility(R.id.widget_medicine_person,
+                            if (personName.isNotBlank()) android.view.View.VISIBLE else android.view.View.GONE)
+                        val severity = when {
+                            critical -> Severity(
+                                R.drawable.widget_card_critical, R.drawable.widget_chip_critical,
+                                if (outOfStock) "OUT OF STOCK" else "EXPIRED", android.graphics.Color.rgb(180, 45, 45)
+                            )
+                            low -> Severity(
+                                R.drawable.widget_card_refill, R.drawable.widget_chip_warning,
+                                "REFILL SOON", android.graphics.Color.rgb(170, 82, 18)
+                            )
+                            else -> Severity(
+                                R.drawable.widget_card_normal, R.drawable.widget_chip_ok,
+                                "OK", android.graphics.Color.rgb(36, 89, 166)
+                            )
                         }
-                        val requestPending = PendingIntent.getActivity(context, medicineId.hashCode(), requestIntent,
-                            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-                        row.setOnClickPendingIntent(R.id.widget_medicine_buy, requestPending)
+                        row.setInt(R.id.widget_medicine_card, "setBackgroundResource", severity.cardRes)
+                        row.setInt(R.id.widget_medicine_chip, "setBackgroundResource", severity.chipRes)
+                        row.setTextViewText(R.id.widget_medicine_chip, severity.chipLabel)
+                        row.setTextColor(R.id.widget_medicine_days, severity.accentColor)
+                        if (needsRefill) {
+                            val requestIntent = Intent(context, family.medicinemanager.MainActivity::class.java).apply {
+                                putExtra("action", "refill_request")
+                                putExtra("medicine_id", medicineId)
+                                putExtra("medicine_name", name)
+                            }
+                            val requestPending = PendingIntent.getActivity(context, medicineId.hashCode(), requestIntent,
+                                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                            row.setOnClickPendingIntent(R.id.widget_medicine_buy, requestPending)
+                            row.setViewVisibility(R.id.widget_medicine_buy, android.view.View.VISIBLE)
+                        } else {
+                            row.setViewVisibility(R.id.widget_medicine_buy, android.view.View.GONE)
+                        }
                         views.addView(R.id.widget_medicine_list, row)
                     }
                 }
                 val total = medicines.length()
                 views.setTextViewText(R.id.widget_summary,
-                    if (attention == 0) "$total medicines · Stock looks sufficient" else "$attention refill${if (attention == 1) "" else "s"} needed")
+                    if (attention == 0) "$total medicines · Stock looks sufficient" else "$attention of $total need attention")
                 if (total > 3) {
                     val more = RemoteViews(context.packageName, R.layout.medicine_widget_row)
                     more.setTextViewText(R.id.widget_medicine_name, "+ ${total - 3} more medicines")
                     more.setTextViewText(R.id.widget_medicine_days, "")
-                    more.setTextViewText(R.id.widget_medicine_status, "")
+                    more.setTextViewText(R.id.widget_medicine_tablets, "")
+                    more.setViewVisibility(R.id.widget_medicine_chip, android.view.View.GONE)
+                    more.setViewVisibility(R.id.widget_medicine_person, android.view.View.GONE)
                     more.setViewVisibility(R.id.widget_medicine_buy, android.view.View.GONE)
                     views.addView(R.id.widget_medicine_list, more)
                 }
