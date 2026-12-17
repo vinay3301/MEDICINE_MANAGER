@@ -189,7 +189,7 @@ async function editMember(person){
   const error=el("p","error");
   const result=await openModal({title:"Edit family member",body:buildModalBody([name.wrap,relationship.wrap,pin.wrap,confirm.wrap,note,error]),confirmLabel:"Save changes",onConfirm:()=>{
     if(!name.input.value.trim()){error.textContent="Enter a member name.";return false;}
-    if(pin.input.value&&!/^\\d{6}$/.test(pin.input.value)){error.textContent="Enter exactly 6 digits.";return false;}
+    if(pin.input.value&&!/^\d{6}$/.test(pin.input.value)){error.textContent="Enter exactly 6 digits.";return false;}
     if(pin.input.value!==confirm.input.value){error.textContent="PINs do not match.";return false;}
     return {display_name:name.input.value.trim(),relationship:relationship.input.value.trim(),pin:pin.input.value};
   }});
