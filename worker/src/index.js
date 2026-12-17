@@ -364,6 +364,7 @@ async function api(request, env, url) {
     const relationship = typeof body?.relationship === "string" ? body.relationship.trim() : "";
     const pin = typeof body?.pin === "string" ? body.pin.trim() : "";
     if (!displayName || displayName.length > 100 || relationship.length > 60 || !/^\d{4}$/.test(pin)) return fail("Enter a family member name, relationship and a 4-digit personal PIN.");
+    if (!env.PIN_PEPPER) return fail("Family PIN access is not configured.",503);
     const lookupHash = await pinLookupHash(pin,env.PIN_PEPPER);
     const duplicate = await env.DB.prepare("SELECT id FROM family_people WHERE pin_lookup_hash=? AND is_active=1").bind(lookupHash).first();
     if (duplicate) return fail("That PIN is already used by another family member.",409);
