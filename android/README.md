@@ -9,15 +9,15 @@ Choosing either mode replaces the role-selection screen with a focused screen fo
 
 ## Connect a family phone
 
-1. Install the latest signed Android APK.
-2. In the administrator dashboard, open **Read-only family devices** and enter a name for the phone.
-3. Generate the **6-digit pairing code** and enter it on the family phone within 10 minutes.
-4. Open Medicine Manager, choose **Family user**, enter the six digits and tap **Connect family widget**.
-5. The app contacts the production Worker URL built into the APK, exchanges the one-time code for a secure device credential, and stores that credential encrypted with Android Keystore AES-GCM.
-6. Tap **Sync now** when needed, or let the app sync approximately every six hours when connected to the network.
-7. Add the Medicine Manager widget from the Android home-screen widget picker. Allow notifications if local refill alerts are wanted.
+1. Add the family member in the administrator dashboard if they do not already exist.
+2. Expand that member's card in the Medicines tab and choose **Edit member**.
+3. Enter and confirm a six-digit personal PIN. The PIN field is blank whenever the edit form opens; leaving it blank preserves the existing PIN.
+4. Open Medicine Manager on the family phone, choose **Family user**, enter the six-digit PIN and tap **Connect family widget**.
+5. The app contacts the production Worker URL built into the APK, exchanges the member PIN for a secure device credential, and stores that credential encrypted with Android Keystore AES-GCM.
+6. Each phone is paired to one family member and can read only that member's medicines and history. Changing the member PIN revokes the old device credential; the phone must pair again using the new PIN.
+7. Tap **Sync now** when needed, or let the app sync approximately every six hours when connected to the network. Add the Medicine Manager widget from the Android home-screen widget picker.
 
-Pairing codes are generated with cryptographically secure randomness, stored only as keyed hashes, expire after 10 minutes, and can be redeemed once. Invalid attempts are rate-limited. The administrator never has to copy or share a long device token. The device credential is issued directly to the app and remains encrypted on the phone.
+Member PINs are administrator-set six-digit values, stored as PBKDF2 hashes with keyed lookup fingerprints. They are not generated one-time codes, do not expire after ten minutes, and are never returned by the API. Invalid attempts are rate-limited. The administrator never has to copy or share a long device token.
 
 ## Refill requests
 
@@ -25,7 +25,7 @@ Each medicine card in the home-screen widget shows which family member it belong
 
 The administrator dashboard displays incoming requests grouped with the family context. The administrator can mark a request **Ordered** after arranging the order, or **Dismiss** it. Only one pending request for the same medicine is allowed across the family’s paired devices. Only the administrator can view and process requests.
 
-The widget shows the latest cached family snapshot while offline. Tapping the widget background opens the app. If the phone is lost or replaced, revoke its device entry in the administrator dashboard and issue a new pairing code. Disconnecting the app clears its local token and cached snapshot.
+The widget shows the latest cached family snapshot while offline. Tapping the widget background opens the app. If the phone is lost or replaced, revoke its device entry in the administrator dashboard and set a new six-digit personal PIN in Edit member. Disconnecting the app clears its local token and cached snapshot.
 
 ## App updates
 
