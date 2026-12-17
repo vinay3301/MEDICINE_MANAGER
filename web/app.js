@@ -178,12 +178,12 @@ function renderMedicines() {
   }
   $("medicine-list").replaceChildren();
 }
-async async function setMemberPin(person){
+async function setMemberPin(person){
   const pin=textField("New personal 4-digit PIN",{type:"password",placeholder:"••••"});
   const confirm=textField("Confirm personal PIN",{type:"password",placeholder:"••••"});
   const error=el("p","error");
   const result=await openModal({title:`${person.has_pin?"Reset":"Set"} PIN · ${person.display_name}`,body:buildModalBody([pin.wrap,confirm.wrap,error]),confirmLabel:"Save PIN",onConfirm:()=>{
-    if(!/^\\d{4}$/.test(pin.input.value)){error.textContent="Enter exactly 4 digits.";return false;}
+    if(!/^\d{4}$/.test(pin.input.value)){error.textContent="Enter exactly 4 digits.";return false;}
     if(pin.input.value!==confirm.input.value){error.textContent="PINs do not match.";return false;}
     return {pin:pin.input.value};
   }});
