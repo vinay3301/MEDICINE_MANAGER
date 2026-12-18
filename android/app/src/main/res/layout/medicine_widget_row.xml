@@ -2,45 +2,32 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_medicine_card"
     android:layout_width="match_parent"
-    android:layout_height="112dp"
+    android:layout_height="136dp"
     android:orientation="vertical"
-    android:padding="10dp"
+    android:padding="9dp"
     android:background="@drawable/widget_card_normal">
+
+    <TextView
+        android:id="@+id/widget_medicine_name"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center_vertical"
+        android:text="Medicine 20mg"
+        android:textColor="#172554"
+        android:textStyle="bold"
+        android:textSize="16sp"
+        android:autoSizeTextType="uniform"
+        android:autoSizeMinTextSize="11sp"
+        android:autoSizeMaxTextSize="16sp"
+        android:autoSizeStepGranularity="1sp"
+        android:maxLines="3" />
+
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
-        android:orientation="horizontal">
-        <TextView
-            android:id="@+id/widget_medicine_name"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:text="Medicine 20mg"
-            android:textColor="#172554"
-            android:textStyle="bold"
-            android:textSize="16sp"
-            android:maxLines="1"
-            android:ellipsize="end" />
-        <TextView
-            android:id="@+id/widget_medicine_chip"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="OK"
-            android:textColor="#FFFFFF"
-            android:textStyle="bold"
-            android:textSize="8sp"
-            android:paddingStart="6dp"
-            android:paddingEnd="6dp"
-            android:paddingTop="3dp"
-            android:paddingBottom="3dp"
-            android:background="@drawable/widget_chip_ok" />
-    </LinearLayout>
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:layout_marginTop="5dp"
+        android:layout_marginTop="3dp"
         android:orientation="horizontal">
         <TextView
             android:id="@+id/widget_medicine_tablets"
@@ -49,7 +36,7 @@
             android:layout_weight="1"
             android:text="8 tablets"
             android:textColor="#475569"
-            android:textSize="13sp"
+            android:textSize="12sp"
             android:maxLines="1" />
         <TextView
             android:id="@+id/widget_medicine_days"
@@ -58,21 +45,51 @@
             android:text="4 days left"
             android:textColor="#2459A6"
             android:textStyle="bold"
-            android:textSize="15sp"
+            android:textSize="13sp"
             android:maxLines="1" />
     </LinearLayout>
-    <Button
-        android:id="@+id/widget_medicine_buy"
+
+    <LinearLayout
+        android:id="@+id/widget_medicine_actions"
         android:layout_width="match_parent"
         android:layout_height="28dp"
         android:layout_marginTop="5dp"
-        android:minHeight="0dp"
-        android:paddingTop="0dp"
-        android:paddingBottom="0dp"
-        android:visibility="invisible"
-        android:text="Request refill"
-        android:textAllCaps="false"
-        android:textSize="11sp"
-        android:textColor="#FFFFFF"
-        android:backgroundTint="#2459A6" />
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <View
+            android:id="@+id/widget_medicine_status_spacer"
+            android:layout_width="0dp"
+            android:layout_height="1dp"
+            android:layout_weight="1" />
+        <TextView
+            android:id="@+id/widget_medicine_chip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="OK"
+            android:textColor="#FFFFFF"
+            android:textStyle="bold"
+            android:textSize="8sp"
+            android:paddingStart="7dp"
+            android:paddingEnd="7dp"
+            android:paddingTop="4dp"
+            android:paddingBottom="4dp"
+            android:background="@drawable/widget_chip_ok" />
+        <Button
+            android:id="@+id/widget_medicine_buy"
+            android:layout_width="wrap_content"
+            android:layout_height="26dp"
+            android:layout_marginStart="6dp"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:paddingTop="0dp"
+            android:paddingBottom="0dp"
+            android:visibility="gone"
+            android:text="Request refill"
+            android:textAllCaps="false"
+            android:textSize="10sp"
+            android:textColor="#FFFFFF"
+            android:backgroundTint="#2459A6" />
+    </LinearLayout>
 </LinearLayout>
