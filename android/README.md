@@ -3,7 +3,7 @@
 The Android app has two clearly separated modes:
 
 - **Admin:** opens the administrator dashboard inside the app. Sign in with the family's existing unique 4-digit administrator PIN to manage family members, medicines, stock, purchases and refill requests.
-- **Family user:** uses a 6-digit one-time pairing code created by the administrator. After pairing, the app shows read-only sync controls only; it cannot edit medicine or family records.
+- **Family user:** uses the six-digit personal PIN set for that member by the administrator in the member card's **Edit member** form. After pairing, the app shows read-only sync controls only; it cannot edit medicine or family records.
 
 Choosing either mode replaces the role-selection screen with a focused screen for that mode (Admin opens its own screen; Family user shows only the pairing/sync controls), with a "Back to role selection" link to switch. A phone that is already paired opens straight into the Family user screen, skipping the chooser.
 
@@ -21,11 +21,11 @@ Member PINs are administrator-set six-digit values, stored as PBKDF2 hashes with
 
 ## Refill requests
 
-Each medicine card in the home-screen widget shows which family member it belongs to, the tablets remaining and the estimated days left, calculated from the prescribed dose and frequency. A status chip marks the card **OK**, **REFILL SOON**, **OUT OF STOCK** or **EXPIRED**, with the card background colored to match (white/green, amber within the medicine's refill-alert window — 2 days by default — or red once it is out of stock or past its expiry date). The **Request refill** button only appears on a card once it reaches that warning window or is out of stock/expired, so cards with healthy stock stay uncluttered. Tapping it opens the app and asks the family user to confirm sending a refill request for that medicine. The request includes the linked family member and medicine; it does not ask for a quantity, place an order, or change stock.
+The home-screen widget is resizable from a compact single-card size up to the available screen area. It shows one medicine per card, with the tablets remaining and estimated days left calculated from the prescribed dose and frequency. At narrower widths it uses one card per row; when the widget is wide enough it automatically switches to two cards per row. The card grid is automatically sorted by remaining tablet count, lowest stock first (with medicine name as a tie-breaker), so the medicine needing attention is at the top. The order refreshes with the synced stock snapshot. It scrolls vertically so all medicines remain accessible, even when the widget is not tall enough to show them all at once. Each paired phone receives only its assigned family member's medicine data. A status chip marks the card **OK**, **REFILL SOON**, **OUT OF STOCK** or **EXPIRED**, with the card background colored to match (white/green, amber within the medicine's refill-alert window — 2 days by default — or red once it is out of stock or past its expiry date). The **Request refill** button only appears on a card once it reaches that warning window or is out of stock/expired, so cards with healthy stock stay uncluttered. Tapping it opens the app and asks the family user to confirm sending a refill request for that medicine. The request includes the linked family member and medicine; it does not ask for a quantity, place an order, or change stock.
 
 The administrator dashboard displays incoming requests grouped with the family context. The administrator can mark a request **Ordered** after arranging the order, or **Dismiss** it. Only one pending request for the same medicine is allowed across the family’s paired devices. Only the administrator can view and process requests.
 
-The widget shows the latest cached family snapshot while offline. Tapping the widget background opens the app. If the phone is lost or replaced, revoke its device entry in the administrator dashboard and set a new six-digit personal PIN in Edit member. Disconnecting the app clears its local token and cached snapshot.
+The widget shows the latest cached member-specific snapshot while offline. Resize it from the home screen's widget resize handles; the grid switches between one and two columns based on the available width. Tapping a card or the widget background opens the app. If the phone is lost or replaced, revoke its device entry in the administrator dashboard and set a new six-digit personal PIN in Edit member. Disconnecting the app clears its local token and cached snapshot.
 
 ## App updates
 
