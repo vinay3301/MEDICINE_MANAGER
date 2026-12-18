@@ -57,9 +57,10 @@ class MedicineWidgetRemoteViewsFactory(
     override fun getViewAt(position: Int): RemoteViews? {
         val item = medicines.optJSONObject(position) ?: return null
         val id = item.optString("id")
-        val baseName = item.optString("name", "Medicine")
-        val strength = item.optString("strength", item.optString("dose", "")).trim()
-        val name = if (strength.isNotBlank() && !baseName.contains(strength, ignoreCase = true)) "$baseName $strength" else baseName
+        val baseName = cleanDisplayText(item.optString("name", "")) ?: "Medicine"
+        val strength = cleanDisplayText(item.optString("strength", ""))
+            ?: cleanDisplayText(item.optString("dose", ""))
+        val name = if (strength != null && !baseName.contains(strength, ignoreCase = true)) "$baseName $strength" else baseName
         val stock = item.optDouble("available_tablets", 0.0)
         val status = statusFor(item, stock)
         val row = RemoteViews(context.packageName, R.layout.medicine_widget_row)
@@ -81,6 +82,11 @@ class MedicineWidgetRemoteViewsFactory(
         row.setInt(R.id.widget_medicine_card, "setBackgroundResource", severity.first)
         row.setInt(R.id.widget_medicine_chip, "setBackgroundResource", severity.second)
         row.setTextViewText(R.id.widget_medicine_chip, severity.third)
+        val showRefillAction = status.needsRefill
+        row.setViewVisibility(
+            R.id.widget_medicine_status_spacer,
+            if (showRefillAction) android.view.View.GONE else android.view.View.VISIBLE
+        )
         row.setTextColor(
             R.id.widget_medicine_days,
             when {
@@ -104,7 +110,7 @@ class MedicineWidgetRemoteViewsFactory(
                     .putExtra("medicine_name", name)
             )
         } else {
-            row.setViewVisibility(R.id.widget_medicine_buy, android.view.View.INVISIBLE)
+            row.setViewVisibility(R.id.widget_medicine_buy, android.view.View.GONE)
         }
         return row
     }
@@ -114,6 +120,13 @@ class MedicineWidgetRemoteViewsFactory(
     override fun getItemId(position: Int): Long =
         medicines.optJSONObject(position)?.optString("id")?.hashCode()?.toLong() ?: position.toLong()
     override fun hasStableIds(): Boolean = true
+
+    private fun cleanDisplayText(value: String?): String? {
+        val cleaned = value?.trim()?.takeIf {
+            it.isNotEmpty() && !it.equals("null", ignoreCase = true) && !it.equals("undefined", ignoreCase = true)
+        }
+        return cleaned
+    }
 
     private fun statusFor(item: JSONObject, stock: Double): WidgetMedicineStatus {
         val daily = item.optDouble("tablets_per_dose", 0.0) * item.optDouble("doses_per_day", 0.0)
