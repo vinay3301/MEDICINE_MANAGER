@@ -346,7 +346,7 @@ async function api(request, env, url) {
     }
     return fail("Method not allowed.",405);
   }
-  const match = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/(people|medicines)(?:\/([0-9a-f-]+)\/(stock))?$/i);
+  const match = url.pathname.match(/^\/api\/families\/([0-9a-f-]+)\/(people|medicines)(?:\/([0-9a-f-]+)(?:\/(stock))?)?$/i);
   if (!match) return fail("Not found.", 404);
   const [, familyId, resource, medicineId, subresource] = match;
   const role = await roleFor(env, user.id, familyId);
