@@ -50,13 +50,13 @@ The Pages repository is public, so it contains only public application code. Med
 | Device-originated refill requests, admin review and duplicate-pending guard | Implemented in current feature branch; validation pending |
 | Web dashboard tabbed layout (Medicines / Purchases & refills / Devices), in-page modals replacing browser prompt/confirm/alert dialogs, and light/dark theme toggle | Implemented (PR #15) |
 | Android role-selection screen that swaps to a focused Admin or Family-user screen instead of showing both at once | Implemented in current feature branch; validation pending |
-| Android home-screen widget redesign: per-member medicine cards with a status chip (OK / REFILL SOON / OUT OF STOCK / EXPIRED), prominent remaining-days and tablet counts, and a Request refill button shown only within the refill-alert window or when out of stock/expired | Implemented in current feature branch; validation pending |
+| Android home-screen widget: resizable, scrollable medicine-card grid; one column when narrow and two columns when wide; status chips and per-card refill requests | Implemented in current feature branch; validation pending |
 | Android admin/user mode selection and member-grouped medicine cards | Implemented in current feature branch; validation pending |
 | Colourful Android pairing screen, built-in API URL, encrypted device credential/cache and on-demand sync | Implemented in current feature branch; validation pending |
 | Six-hour network-constrained background sync and local refill notifications | Implemented (PR #5) |
 | Production Worker deployment and initial administrator/device flow | Deployed and manually smoke-tested; full security and Android-device verification remains |
 
-**Do not rely on reminders as a substitute for checking medicine supply or following the prescription.** The administrator registration, login, family-member creation, medicine creation, purchase-order receipt and device-token provisioning flows have been smoke-tested in the deployed environment. The refill-request feature requires migration 0008 and Worker deployment before it is available in production. The updated admin/user mode selection, refill-request flow, widget cards, offline behavior, notification permission and revocation behavior require device-level verification after the new signed APK is installed.
+**Do not rely on reminders as a substitute for checking medicine supply or following the prescription.** The administrator registration, login, family-member creation, medicine creation, purchase-order receipt and device-token provisioning flows have been smoke-tested in the deployed environment. The refill-request feature requires migration 0008 and Worker deployment before it is available in production. The updated admin/user mode selection, refill-request flow, resizable widget grid, offline behavior, notification permission and revocation behavior require device-level verification after the new signed APK is installed.
 
 ## Validation
 
