@@ -13,6 +13,8 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.work.CoroutineWorker
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import family.medicinemanager.DeviceStore
 import family.medicinemanager.R
@@ -24,6 +26,8 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.floor
+
+private const val ACTION_WIDGET_SYNC = "family.medicinemanager.action.WIDGET_SYNC"
 
 private const val API_BASE = "https://medicine-manager-api.vinaykinnera3301.workers.dev"
 
@@ -77,6 +81,13 @@ object MedicineWidget {
         }
         views.setTextViewText(R.id.widget_footer, "Tap a card to open · Scroll for more")
 
+        val syncIntent = Intent(context, MedicineWidgetReceiver::class.java).setAction(ACTION_WIDGET_SYNC)
+        val syncPending = PendingIntent.getBroadcast(
+            context, 9601 + appWidgetId, syncIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        views.setOnClickPendingIntent(R.id.widget_sync_now, syncPending)
+
         val options = manager.getAppWidgetOptions(appWidgetId)
         val availableWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
         val columns = if (availableWidth >= 340) 2 else 1
@@ -106,6 +117,14 @@ object MedicineWidget {
 }
 
 class MedicineWidgetReceiver : android.appwidget.AppWidgetProvider() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_WIDGET_SYNC) {
+            WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<MedicineSyncWorker>().build())
+            return
+        }
+        super.onReceive(context, intent)
+    }
+
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
         MedicineWidget.updateAll(context)
     }
