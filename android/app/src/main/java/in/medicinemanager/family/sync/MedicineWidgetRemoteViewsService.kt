@@ -57,7 +57,9 @@ class MedicineWidgetRemoteViewsFactory(
     override fun getViewAt(position: Int): RemoteViews? {
         val item = medicines.optJSONObject(position) ?: return null
         val id = item.optString("id")
-        val name = item.optString("name", "Medicine")
+        val baseName = item.optString("name", "Medicine")
+        val strength = item.optString("strength", item.optString("dose", "")).trim()
+        val name = if (strength.isNotBlank() && !baseName.contains(strength, ignoreCase = true)) "$baseName $strength" else baseName
         val stock = item.optDouble("available_tablets", 0.0)
         val status = statusFor(item, stock)
         val row = RemoteViews(context.packageName, R.layout.medicine_widget_row)
@@ -68,9 +70,6 @@ class MedicineWidgetRemoteViewsFactory(
             R.id.widget_medicine_tablets,
             "${stock.toInt()} tablet${if (stock.toInt() == 1) "" else "s"}"
         )
-        // The device is already assigned to one member, so repeating their name on every card wastes space.
-        row.setViewVisibility(R.id.widget_medicine_person, android.view.View.GONE)
-
         val severity = when {
             status.expired || status.outOfStock -> {
                 val label = if (status.outOfStock) "OUT OF STOCK" else "EXPIRED"
@@ -105,7 +104,7 @@ class MedicineWidgetRemoteViewsFactory(
                     .putExtra("medicine_name", name)
             )
         } else {
-            row.setViewVisibility(R.id.widget_medicine_buy, android.view.View.GONE)
+            row.setViewVisibility(R.id.widget_medicine_buy, android.view.View.INVISIBLE)
         }
         return row
     }
