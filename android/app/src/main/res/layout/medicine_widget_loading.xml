@@ -4,38 +4,60 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="10dp"
+    android:padding="8dp"
     android:background="#EAF2FF">
     <TextView
         android:id="@+id/widget_title"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Family Medicine Stock"
+        android:text="My Medicine Stock"
         android:textColor="#1E3A5F"
         android:textStyle="bold"
-        android:textSize="14sp" />
+        android:textSize="14sp"
+        android:maxLines="1" />
     <TextView
         android:id="@+id/widget_summary"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Connect in Medicine Manager to load family stock."
+        android:text="Your medicine stock at a glance."
         android:textColor="#475569"
-        android:textSize="12sp"
-        android:paddingTop="3dp"
-        android:paddingBottom="5dp" />
-    <LinearLayout
-        android:id="@+id/widget_medicine_list"
+        android:textSize="11sp"
+        android:paddingTop="2dp"
+        android:paddingBottom="4dp"
+        android:maxLines="1" />
+    <GridView
+        android:id="@+id/widget_medicine_grid"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="vertical" />
+        android:numColumns="1"
+        android:columnWidth="160dp"
+        android:horizontalSpacing="8dp"
+        android:verticalSpacing="8dp"
+        android:stretchMode="columnWidth"
+        android:gravity="center"
+        android:padding="1dp"
+        android:clipToPadding="false"
+        android:scrollbars="none"
+        android:listSelector="@android:color/transparent" />
+    <TextView
+        android:id="@+id/widget_empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:text="No medicines to display."
+        android:textColor="#64748B"
+        android:textSize="12sp"
+        android:visibility="gone" />
     <TextView
         android:id="@+id/widget_footer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="Tap to manage medicines"
+        android:text="Tap a card to open · Scroll for more"
         android:textColor="#365B87"
         android:textStyle="bold"
-        android:textSize="10sp"
-        android:paddingTop="4dp" />
+        android:textSize="9sp"
+        android:paddingTop="3dp"
+        android:maxLines="1" />
 </LinearLayout>
