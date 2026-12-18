@@ -34,9 +34,18 @@ class MedicineWidgetRemoteViewsFactory(
     override fun onCreate() = Unit
 
     override fun onDataSetChanged() {
-        medicines = DeviceStore.get(context, "snapshot")
+        val snapshotMedicines = DeviceStore.get(context, "snapshot")
             ?.let { runCatching { JSONObject(it).optJSONArray("medicines") ?: JSONArray() }.getOrNull() }
             ?: JSONArray()
+
+        // Put the lowest remaining tablet count first so the most urgent stock is immediately visible.
+        val sorted = (0 until snapshotMedicines.length())
+            .mapNotNull { snapshotMedicines.optJSONObject(it) }
+            .sortedWith(
+                compareBy<JSONObject> { it.optDouble("available_tablets", 0.0) }
+                    .thenBy { it.optString("name", "").lowercase() }
+            )
+        medicines = JSONArray().apply { sorted.forEach { put(it) } }
     }
 
     override fun onDestroy() {
