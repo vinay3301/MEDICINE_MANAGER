@@ -79,7 +79,7 @@ object MedicineWidget {
 
         val options = manager.getAppWidgetOptions(appWidgetId)
         val availableWidth = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 0)
-        val columns = if (availableWidth >= 300) 2 else 1
+        val columns = if (availableWidth >= 340) 2 else 1
         views.setInt(R.id.widget_medicine_grid, "setNumColumns", columns)
 
         val serviceIntent = Intent(context, MedicineWidgetRemoteViewsService::class.java).apply {
