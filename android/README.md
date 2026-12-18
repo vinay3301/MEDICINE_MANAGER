@@ -5,7 +5,9 @@ The Android app has two clearly separated modes:
 - **Admin:** opens the administrator dashboard inside the app. Sign in with the family's existing unique 4-digit administrator PIN to manage family members, medicines, stock, purchases and refill requests.
 - **Family user:** uses the six-digit personal PIN set for that member by the administrator in the member card's **Edit member** form. After pairing, the app shows read-only sync controls only; it cannot edit medicine or family records.
 
-Choosing either mode replaces the role-selection screen with a focused screen for that mode (Admin opens its own screen; Family user shows only the pairing/sync controls), with a "Back to role selection" link to switch. A phone that is already paired opens straight into the Family user screen, skipping the chooser.
+Choosing either mode replaces the role-selection screen with a focused screen for that mode (Admin opens its own screen; Family user shows only the pairing/sync controls), with a "Back to role selection" link to switch. A phone that is already paired opens straight into the Family user screen, skipping the chooser. All text on both screens — headings, descriptions, status messages and the back link — is center-aligned for a cleaner, less cluttered look.
+
+The app's launcher icon is a white rounded medical cross on a blue background, built as an Android adaptive icon (`android/app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml`) so it automatically takes a circle, squircle, or other shape depending on the device's launcher, and supports Android 13+ themed/monochrome icons.
 
 ## Connect a family phone
 

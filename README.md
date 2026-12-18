@@ -49,7 +49,8 @@ The Pages repository is public, so it contains only public application code. Med
 | Read-only device provisioning, member PIN hashing and pairing and revocation | Implemented |
 | Device-originated refill requests, admin review and duplicate-pending guard | Implemented in current feature branch; validation pending |
 | Web dashboard tabbed layout (Medicines / Purchases & refills / Devices), in-page modals replacing browser prompt/confirm/alert dialogs, and light/dark theme toggle | Implemented (PR #15) |
-| Android role-selection screen that swaps to a focused Admin or Family-user screen instead of showing both at once | Implemented in current feature branch; validation pending |
+| Android role-selection screen that swaps to a focused Admin or Family-user screen instead of showing both at once, with centered text throughout | Implemented in current feature branch; validation pending |
+| Custom Android launcher icon (medical cross on blue, adaptive icon with monochrome support) replacing the default Android robot icon | Implemented in current feature branch; validation pending |
 | Android home-screen widget: resizable, scrollable medicine-card grid; one column when narrow and two columns when wide; status chips and per-card refill requests | Implemented; CI build and schema checks passed (run #138); physical-device resize testing pending |
 | Android admin/user mode selection and member-grouped medicine cards | Implemented in current feature branch; validation pending |
 | Colourful Android pairing screen, built-in API URL, encrypted device credential/cache and on-demand sync | Implemented in current feature branch; validation pending |
