@@ -70,34 +70,39 @@ class MainActivity : Activity() {
         val page = ScrollView(this).apply { setBackgroundColor(Color.rgb(244, 247, 255)) }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(30), dp(22), dp(28))
         }
         page.addView(root)
         root.addView(TextView(this).apply {
             text = "FAMILY HEALTH ORGANISER"
             textSize = 11f; letterSpacing = .14f; setTextColor(Color.rgb(37, 99, 160))
-            setTypeface(null, Typeface.BOLD)
-        })
+            setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+        }, matchWrap())
         root.addView(TextView(this).apply {
             text = "Medicine Manager"; textSize = 28f; setTextColor(Color.rgb(28, 48, 78))
             setTypeface(null, Typeface.BOLD); setPadding(0, dp(7), 0, dp(4))
-        })
+            gravity = Gravity.CENTER
+        }, matchWrap())
         root.addView(TextView(this).apply {
             text = "Your family’s medicine stock, at a glance."
             textSize = 15f; setTextColor(Color.rgb(93, 110, 133)); setPadding(0, 0, 0, dp(20))
-        })
+            gravity = Gravity.CENTER
+        }, matchWrap())
         rolePanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(16), dp(16), dp(12))
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(16), dp(16), dp(16), dp(12))
             background = rounded(Color.WHITE, 18)
         }
         rolePanel.addView(TextView(this).apply {
             text = "Choose how to continue"; textSize = 17f; setTextColor(Color.rgb(30,55,86))
-            setTypeface(null, Typeface.BOLD)
-        })
+            setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+        }, matchWrap())
         rolePanel.addView(TextView(this).apply {
             text = "Administrators manage the family dashboard. Each family member signs in with their personal PIN to see only their own medicines and history."
             textSize = 13f; setTextColor(Color.rgb(100,116,139)); setPadding(0,dp(5),0,dp(12))
-        })
+            gravity = Gravity.CENTER
+        }, matchWrap())
         val adminMode = actionButton("Admin dashboard · 4-digit PIN", Color.rgb(39,103,190), Color.WHITE)
         val userMode = actionButton("Family member · personal PIN", Color.rgb(225,239,255), Color.rgb(33,86,151))
         rolePanel.addView(adminMode, matchWrap())
@@ -105,7 +110,7 @@ class MainActivity : Activity() {
         root.addView(rolePanel, matchWrap())
         adminMode.setOnClickListener { startActivity(Intent(this, AdminDashboardActivity::class.java)) }
 
-        familySection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        familySection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL }
         val alreadyConnected = DeviceStore.get(this, "device_token") != null
         rolePanel.visibility = if (alreadyConnected) View.GONE else View.VISIBLE
         familySection.visibility = if (alreadyConnected) View.VISIBLE else View.GONE
@@ -113,24 +118,26 @@ class MainActivity : Activity() {
 
         familySection.addView(TextView(this).apply {
             text = "‹  Back to role selection"
-            textSize = 14f; setTextColor(Color.rgb(37, 99, 160))
+            textSize = 14f; setTextColor(Color.rgb(37, 99, 160)); gravity = Gravity.CENTER
             setPadding(dp(2), 0, dp(2), dp(14))
             setOnClickListener { showRoleChooser() }
-        })
+        }, matchWrap())
 
         val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(20), dp(18), dp(18))
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(dp(18), dp(20), dp(18), dp(18))
             background = rounded(Color.WHITE, 22)
         }
         familySection.addView(panel, matchWrap())
         panel.addView(TextView(this).apply {
             text = "Connect as family member"; textSize = 20f; setTextColor(Color.rgb(30, 55, 86))
-            setTypeface(null, Typeface.BOLD)
-        })
+            setTypeface(null, Typeface.BOLD); gravity = Gravity.CENTER
+        }, matchWrap())
         panel.addView(TextView(this).apply {
             text = "Enter the personal 6-digit PIN set for you by the family administrator. This phone will show only your medicines and history."
             textSize = 14f; setTextColor(Color.rgb(100, 116, 139)); setPadding(0, dp(8), 0, dp(16))
-        })
+            gravity = Gravity.CENTER
+        }, matchWrap())
         codeInput = EditText(this).apply {
             hint = "•  •  •  •  •  •"; textSize = 25f; gravity = Gravity.CENTER
             letterSpacing = .25f; inputType = android.text.InputType.TYPE_CLASS_NUMBER
@@ -145,9 +152,13 @@ class MainActivity : Activity() {
         connectButton.setOnClickListener { pairDevice() }
         status = TextView(this).apply {
             textSize = 14f; setTextColor(Color.rgb(71, 85, 105)); setPadding(dp(2), dp(16), dp(2), dp(8))
+            gravity = Gravity.CENTER
         }
-        panel.addView(status)
-        val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(16), 0, 0) }
+        panel.addView(status, matchWrap())
+        val actions = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(0, dp(16), 0, 0)
+        }
         familySection.addView(actions, matchWrap())
         syncButton = actionButton("↻   Sync now", Color.rgb(225, 239, 255), Color.rgb(33, 86, 151))
         disconnectButton = actionButton("Disconnect this phone", Color.rgb(255, 235, 235), Color.rgb(170, 54, 54))
@@ -175,12 +186,13 @@ class MainActivity : Activity() {
         familySection.addView(TextView(this).apply {
             text = "FAMILY MEMBER MODE · READ-ONLY"
             textSize = 11f; letterSpacing = .1f; setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.rgb(37, 99, 160)); setPadding(dp(4), dp(22), 0, dp(5))
-        })
+            setTextColor(Color.rgb(37, 99, 160)); setPadding(0, dp(22), 0, dp(5))
+            gravity = Gravity.CENTER
+        }, matchWrap())
         familySection.addView(TextView(this).apply {
             text = "Add Medicine Manager from your phone’s home-screen widget list. It shows the latest successful family stock sync, even when the phone is offline. Medicine records can only be changed by the administrator."
-            textSize = 13f; setTextColor(Color.rgb(100, 116, 139))
-        })
+            textSize = 13f; setTextColor(Color.rgb(100, 116, 139)); gravity = Gravity.CENTER
+        }, matchWrap())
         root.addView(familySection, matchWrap())
         setContentView(page)
     }
