@@ -42,6 +42,7 @@ class MedicineWidgetRemoteViewsFactory(
             val sorted = (0 until snapshotMedicines.length())
                 .mapNotNull { snapshotMedicines.optJSONObject(it) }
                 .sortedWith(compareBy<JSONObject> { it.optDouble("available_tablets", 0.0) }.thenBy { it.optString("name", "").lowercase() })
+            Log.i("MedicineWidget", "Loaded ${sorted.size} medicine cards from device snapshot")
             JSONArray().apply { sorted.forEach { put(it) } }
         } catch (error: Exception) {
             Log.e("MedicineWidget", "Could not load cached medicine collection", error)
@@ -54,8 +55,8 @@ class MedicineWidgetRemoteViewsFactory(
 
     override fun getCount(): Int = medicines.length()
 
-    override fun getViewAt(position: Int): RemoteViews? {
-        val item = medicines.optJSONObject(position) ?: return null
+    override fun getViewAt(position: Int): RemoteViews? = try {
+        val item = medicines.optJSONObject(position) ?: return errorCard("Medicine data unavailable")
         val id = item.optString("id")
         val baseName = cleanDisplayText(item.optString("name", "")) ?: "Medicine"
         val strength = cleanDisplayText(item.optString("strength", ""))
