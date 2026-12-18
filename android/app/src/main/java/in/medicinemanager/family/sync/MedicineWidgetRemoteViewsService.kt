@@ -70,9 +70,6 @@ class MedicineWidgetRemoteViewsFactory(
             R.id.widget_medicine_tablets,
             "${stock.toInt()} tablet${if (stock.toInt() == 1) "" else "s"}"
         )
-        // The device is already assigned to one member, so repeating their name on every card wastes space.
-        row.setViewVisibility(R.id.widget_medicine_person, android.view.View.GONE)
-
         val severity = when {
             status.expired || status.outOfStock -> {
                 val label = if (status.outOfStock) "OUT OF STOCK" else "EXPIRED"
