@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.RemoteViews
 import android.widget.RemoteViewsService
+import android.util.Log
 import family.medicinemanager.DeviceStore
 import family.medicinemanager.R
 import org.json.JSONArray
@@ -34,20 +35,19 @@ class MedicineWidgetRemoteViewsFactory(
     override fun onCreate() = Unit
 
     override fun onDataSetChanged() {
-        val snapshotMedicines = DeviceStore.get(context, "snapshot")
-            ?.let { runCatching { JSONObject(it).optJSONArray("medicines") ?: JSONArray() }.getOrNull() }
-            ?: JSONArray()
-
-        // Put the lowest remaining tablet count first so the most urgent stock is immediately visible.
-        val sorted = (0 until snapshotMedicines.length())
-            .mapNotNull { snapshotMedicines.optJSONObject(it) }
-            .sortedWith(
-                compareBy<JSONObject> { it.optDouble("available_tablets", 0.0) }
-                    .thenBy { it.optString("name", "").lowercase() }
-            )
-        medicines = JSONArray().apply { sorted.forEach { put(it) } }
+        // Keep launcher collection callbacks resilient to malformed or unavailable cache data.
+        medicines = try {
+            val rawSnapshot = DeviceStore.get(context, "snapshot")
+            val snapshotMedicines = rawSnapshot?.let { JSONObject(it).optJSONArray("medicines") } ?: JSONArray()
+            val sorted = (0 until snapshotMedicines.length())
+                .mapNotNull { snapshotMedicines.optJSONObject(it) }
+                .sortedWith(compareBy<JSONObject> { it.optDouble("available_tablets", 0.0) }.thenBy { it.optString("name", "").lowercase() })
+            JSONArray().apply { sorted.forEach { put(it) } }
+        } catch (error: Exception) {
+            Log.e("MedicineWidget", "Could not load cached medicine collection", error)
+            JSONArray()
+        }
     }
-
     override fun onDestroy() {
         medicines = JSONArray()
     }
@@ -115,7 +115,7 @@ class MedicineWidgetRemoteViewsFactory(
         return row
     }
 
-    override fun getLoadingView(): RemoteViews? = null
+    override fun getLoadingView(): RemoteViews = RemoteViews(context.packageName, R.layout.medicine_widget_loading_item)
     override fun getViewTypeCount(): Int = 1
     override fun getItemId(position: Int): Long =
         medicines.optJSONObject(position)?.optString("id")?.hashCode()?.toLong() ?: position.toLong()
