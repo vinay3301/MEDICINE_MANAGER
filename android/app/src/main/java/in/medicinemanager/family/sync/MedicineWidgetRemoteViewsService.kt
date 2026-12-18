@@ -42,6 +42,7 @@ class MedicineWidgetRemoteViewsFactory(
             val sorted = (0 until snapshotMedicines.length())
                 .mapNotNull { snapshotMedicines.optJSONObject(it) }
                 .sortedWith(compareBy<JSONObject> { it.optDouble("available_tablets", 0.0) }.thenBy { it.optString("name", "").lowercase() })
+            Log.i("MedicineWidget", "Loaded ${sorted.size} medicine cards from device snapshot")
             JSONArray().apply { sorted.forEach { put(it) } }
         } catch (error: Exception) {
             Log.e("MedicineWidget", "Could not load cached medicine collection", error)
@@ -55,7 +56,8 @@ class MedicineWidgetRemoteViewsFactory(
     override fun getCount(): Int = medicines.length()
 
     override fun getViewAt(position: Int): RemoteViews? {
-        val item = medicines.optJSONObject(position) ?: return null
+        return try {
+        val item = medicines.optJSONObject(position) ?: return errorCard("Medicine data unavailable")
         val id = item.optString("id")
         val baseName = cleanDisplayText(item.optString("name", "")) ?: "Medicine"
         val strength = cleanDisplayText(item.optString("strength", ""))
@@ -113,7 +115,16 @@ class MedicineWidgetRemoteViewsFactory(
             row.setViewVisibility(R.id.widget_medicine_buy, android.view.View.GONE)
         }
         return row
+        } catch (error: Exception) {
+            Log.e("MedicineWidget", "getViewAt failed at position $position", error)
+            errorCard("Unable to display this medicine")
+        }
     }
+
+    private fun errorCard(message: String): RemoteViews =
+        RemoteViews(context.packageName, R.layout.medicine_widget_error_item).apply {
+            setTextViewText(R.id.widget_medicine_error_text, message)
+        }
 
     override fun getLoadingView(): RemoteViews = RemoteViews(context.packageName, R.layout.medicine_widget_loading_item)
     override fun getViewTypeCount(): Int = 1
