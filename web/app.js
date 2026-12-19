@@ -276,7 +276,11 @@ $("medicine-form").addEventListener("submit",async event=>{
   catch(error){$("medicine-error").textContent=error.message;}
 });
 async function adjustStock(item){
-  const deltaField = numberField(`Change in tablets (current stock: ${item.available_tablets})`, { placeholder: "e.g. 10 to add, -2 to remove" });
+  const deltaField = textField(`Change in tablets (current stock: ${item.available_tablets})`, { placeholder: "e.g. 10 to add, -2 to remove" });
+  // A number input invokes Android numeric keypad layouts that may omit the minus key.
+  // Use a text keyboard here so signed stock adjustments can be entered on mobile.
+  deltaField.input.inputMode = "text";
+  deltaField.input.autocomplete = "off";
   const noteField = textField("Reason for this change", { placeholder: "e.g. Counted sheet, pharmacist correction" });
   const errorEl = el("p","error");
   const body = buildModalBody([deltaField.wrap, noteField.wrap, errorEl]);
