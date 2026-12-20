@@ -104,7 +104,7 @@ jobs:
           print("PASS family refill request records and one-pending-request guard")
           PY
   android:
-    name: Android debug build and APK artifact
+    name: Android release build validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -128,13 +128,3 @@ jobs:
       - name: Assemble signed release APK (CI validation key only)
         working-directory: android
         run: gradle :app:assembleRelease -PappVersionCode=3 -PappVersionName=0.2.1
-      - name: Assemble debug APK
-        working-directory: android
-        run: gradle :app:assembleDebug
-      - name: Publish installable debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: medicine-manager-android-debug
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 30
