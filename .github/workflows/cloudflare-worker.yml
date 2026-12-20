@@ -1,6 +1,12 @@
 name: Deploy medicine API to Cloudflare
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "worker/**"
+      - "database/migrations/**"
+      - ".github/workflows/cloudflare-worker.yml"
   workflow_dispatch:
 
 permissions:
