@@ -155,3 +155,26 @@ body.modal-open{overflow:hidden}
 .compact-grid label{min-width:0;font-size:.8rem}
 .compact-grid input{min-width:0;width:100%;padding:9px 7px}
 @media(max-width:560px){.form-grid.compact-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+/* Center the administrator login and registration panel vertically. */
+.shell:has(#login-panel:not([hidden])) {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  padding-top: 22px;
+  padding-bottom: 22px;
+}
+.shell:has(#login-panel:not([hidden])) #login-panel {
+  width: 100%;
+  margin-top: auto;
+  margin-bottom: auto;
+}
+@media (max-height: 700px) {
+  .shell:has(#login-panel:not([hidden])) {
+    min-height: 100vh;
+  }
+  .shell:has(#login-panel:not([hidden])) #login-panel {
+    margin-top: 20px;
+    margin-bottom: 20px;
+  }
+}
