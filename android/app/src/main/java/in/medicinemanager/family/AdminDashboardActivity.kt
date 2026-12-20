@@ -9,6 +9,9 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.graphics.Color
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowCompat
 
 /** Hosts the existing mobile-friendly administrator dashboard inside the Android app. */
 class AdminDashboardActivity : Activity() {
@@ -16,6 +19,7 @@ class AdminDashboardActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.rgb(245,247,250))
@@ -28,6 +32,13 @@ class AdminDashboardActivity : Activity() {
             setOnClickListener { finish() }
         }
         root.addView(header)
+        // Keep the back link and the web dashboard's own title/theme-toggle/connection
+        // pills clear of the status bar, which the app now draws edge-to-edge behind.
+        ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            view.setPadding(view.paddingLeft, bars.top, view.paddingRight, bars.bottom)
+            insets
+        }
         webView = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true

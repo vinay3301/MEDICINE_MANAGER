@@ -71,7 +71,9 @@ footer{text-align:center;color:var(--text-muted);font-size:.8rem;margin:36px 0 1
 [hidden]{display:none!important}
 @media(max-width:560px){
   .shell{margin:18px auto}
-  .topbar{align-items:flex-start}
+  .topbar,.welcome{flex-direction:column;align-items:stretch;gap:12px}
+  .topbar-actions{justify-content:flex-end}
+  .welcome #logout{align-self:flex-end}
   h1{font-size:1.4rem}
   .medicine{grid-template-columns:1fr}
   .stock{text-align:left}
