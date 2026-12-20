@@ -67,10 +67,13 @@ class MainActivity : Activity() {
     }
 
     private fun buildScreen() {
-        val page = ScrollView(this).apply { setBackgroundColor(Color.rgb(244, 247, 255)) }
+        val page = ScrollView(this).apply {
+            setBackgroundColor(Color.rgb(244, 247, 255))
+            isFillViewport = true
+        }
         root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.CENTER
             setPadding(dp(22), dp(30), dp(22), dp(28))
         }
         page.addView(root)
