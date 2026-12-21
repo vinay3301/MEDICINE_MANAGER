@@ -109,7 +109,7 @@ class MainActivity : Activity() {
         val adminMode = actionButton("Admin dashboard · 4-digit PIN", Color.rgb(39,103,190), Color.WHITE)
         val userMode = actionButton("Family member · personal PIN", Color.rgb(225,239,255), Color.rgb(33,86,151))
         rolePanel.addView(adminMode, matchWrap())
-        rolePanel.addView(userMode, matchWrap())
+        rolePanel.addView(userMode, topGapWrap(14))
         root.addView(rolePanel, matchWrap())
         adminMode.setOnClickListener { startActivity(Intent(this, AdminDashboardActivity::class.java)) }
 
@@ -434,5 +434,6 @@ class MainActivity : Activity() {
     }
 
     private fun matchWrap() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+    private fun topGapWrap(topMarginDp: Int) = matchWrap().apply { topMargin = dp(topMarginDp) }
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 }
